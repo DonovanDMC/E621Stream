@@ -6,11 +6,12 @@ export interface PostVersionIndexAttributes {
     id: number;
     post_id: number;
     updated_at: Date;
-    updater_id: number;
+    updater_id: number | null;
     version: number;
 }
 
-type Version = Pick<PostVersionIndexAttributes, "id" | "post_id" | "updater_id" | "version"> & { updated_at: string };
+// e621 says updater_id is always there, but some old versions don't have one
+type Version = Pick<PostVersionIndexAttributes, "id" | "post_id" | "version"> & { updated_at: string; updater_id: number | null };
 
 /** Which post version a post's version number is, and who made it. the rest of the version isn't kept */
 export default class PostVersionIndex extends Model<PostVersionIndexAttributes> {
@@ -22,7 +23,7 @@ export default class PostVersionIndex extends Model<PostVersionIndexAttributes> 
     declare id: number;
     declare post_id: number;
     declare updated_at: Date;
-    declare updater_id: number;
+    declare updater_id: number | null;
     declare version: number;
 
     /** The version made around a time, a post's updated_at is when its newest version was made */

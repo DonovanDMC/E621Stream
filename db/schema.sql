@@ -216,7 +216,7 @@ CREATE TABLE public.post_version_index (
     post_id bigint NOT NULL,
     version integer NOT NULL,
     id bigint NOT NULL,
-    updater_id bigint NOT NULL,
+    updater_id bigint,
     updated_at timestamp with time zone NOT NULL
 );
 
@@ -520,4 +520,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261113140006'),
     ('20261113140007'),
     ('20261113140008'),
-    ('20261126205135');
+    ('20261126205135'),
+    ('20261128224532');
