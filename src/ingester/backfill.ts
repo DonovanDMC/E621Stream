@@ -9,6 +9,7 @@ import { saveSnapshots, type SnapshotResourceType, type SnapshotTypeMap } from "
 import { backfillQueue, e621, request } from "../util/e621.ts";
 import { count } from "../util/metrics.ts";
 
+import { downloadExport, findExport } from "./exports.ts";
 import { isPrivateSet } from "./feeds.ts";
 import { searchPosts } from "./tagCategories.ts";
 
@@ -29,6 +30,8 @@ export interface Crawl {
     ownRequests?: boolean;
     /** The snapshots it fills, ones stored somewhere else don't have one */
     resource?: SnapshotResourceType;
+    /** Imported from e621's export with the same name, the crawl only goes over what's newer than the export. Turns a row into what save takes */
+    fromExport?(record: Record<string, string>): Item;
     private?(item: Item): boolean;
     save(items: Array<Item>): Promise<void>;
     search(page: { limit: number; page: `b${number}` }): Promise<Array<Item>>;
@@ -76,7 +79,15 @@ export const CRAWLS: Array<Crawl> = [
     // the e621 client's mod actions don't tie each action to its values like e621-openapi's do
     crawl({ name: "mod_actions", resource: "mod_action", cursor: "mod_actions", search: async page => await e621.modActions.search(page) as unknown as Array<SnapshotTypeMap["mod_action"]> }),
     // only which version each one is, for post version mod actions. there's too many of them to keep whole
-    { name: "post_versions", cursor: "post_versions", search: page => e621.postVersions.search(page), save: async items => PostVersionIndex.remember(items as Array<E621.PostVersion>) },
+    // crawling all of them took days, the export has them all
+    {
+        name: "post_versions",
+        cursor: "post_versions",
+        search: page => e621.postVersions.search(page),
+        save: async items => PostVersionIndex.remember(items as Array<E621.PostVersion>),
+        // times in the export are utc, without saying so
+        fromExport: record => ({ id: Number(record.id), post_id: Number(record.post_id), version: Number(record.version), updater_id: record.updater_id === "" ? null : Number(record.updater_id), updated_at: `${record.updated_at!.replace(" ", "T")}Z` }),
+    },
 ];
 
 async function setState(source: string, patch: Partial<BackfillAttributes>): Promise<Backfill> {
@@ -93,6 +104,38 @@ function split(top: number): Array<Lane> {
 
 const remaining = (lanes: Array<Lane>): number => lanes.reduce((total, lane) => total + Math.max(0, lane.cursor - lane.lower), 0);
 
+const EXPORT_BATCH = 5000;
+
+/**
+ * Stores everything in an export, and gives the lane for what's newer than it, if anything is.
+ * null when it was reset partway
+ */
+export async function importExport(source: Crawl, ceiling: number, records: AsyncIterable<Record<string, string>>): Promise<{ lanes: Array<Lane>; stored: number } | null> {
+    let stored = 0, top = 0;
+    let batch: Array<Item> = [];
+    // false when it was reset
+    const flush = async (): Promise<boolean> => {
+        const kept = batch.filter(item => !source.private?.(item));
+        await source.save(kept);
+        stored += kept.length;
+        batch = [];
+        const current = await Backfill.find(source.name);
+        if (current?.status !== "running") return false;
+        // the export is in id order, near enough
+        Object.assign(current, { cursor: Math.max(0, ceiling - top), stored });
+        await current.save();
+        return true;
+    };
+    for await (const record of records) {
+        const item = source.fromExport!(record);
+        top = Math.max(top, item.id);
+        batch.push(item);
+        if (batch.length >= EXPORT_BATCH && !await flush()) return null;
+    }
+    if (!await flush()) return null;
+    return { lanes: top >= ceiling ? [] : [{ cursor: ceiling + 1, lower: top + 1 }], stored };
+}
+
 /** Stores everything from before the feed started, newest first. false when it has to wait for the feed */
 async function run(source: Crawl): Promise<boolean> {
     const state = await Backfill.find(source.name);
@@ -106,9 +149,24 @@ async function run(source: Crawl): Promise<boolean> {
         }
         ceiling = Number(feed);
     }
-    const lanes = state?.lanes ?? split(ceiling + 1);
+    let lanes = state?.lanes ?? null;
     let stored = state?.stored ?? 0;
-    await setState(source.name, { status: "running", ceiling, lanes, cursor: remaining(lanes), error: null, detail: null, started_at: state?.started_at ?? new Date() });
+    // once the export's in, it has lanes for the rest. one that was crawling before it had an export starts over from it
+    if (source.fromExport && !(state?.kind === "export" && lanes)) {
+        const info = await findExport(source.name);
+        const detail = `importing the ${info.updated_at.slice(0, 10)} export`;
+        await setState(source.name, { kind: "export", status: "running", ceiling, lanes: null, cursor: ceiling, stored: 0, error: null, detail, started_at: new Date(), finished_at: null });
+        Debug("backfill", `${source.name}: ${detail}, ${Math.round(info.size / 1e6)}MB`);
+        const imported = await importExport(source, ceiling, await downloadExport(info));
+        if (!imported) {
+            Debug("backfill", `${source.name}: reset or changed while importing, stopped`);
+            return false;
+        }
+        ({ lanes, stored } = imported);
+        Debug("backfill", `${source.name}: imported ${stored}, ${lanes.length === 0 ? "nothing newer to crawl" : `crawling what's newer than the export`}`);
+    }
+    lanes ??= split(ceiling + 1);
+    await setState(source.name, { status: "running", ceiling, lanes, cursor: remaining(lanes), stored, error: null, detail: null, started_at: state?.started_at ?? new Date() });
     Debug("backfill", `${source.name}: crawling ${lanes.map(lane => `${lane.cursor - 1}..${lane.lower}`).join(", ")}`);
 
     // an object, a plain let set inside the lanes is narrowed to false after them
