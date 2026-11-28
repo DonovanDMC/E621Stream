@@ -49,13 +49,19 @@ export const ingestQueue = new RequestQueue(Config.e621RequestInterval, true, In
 export const authQueue = new RequestQueue(Config.e621AuthRequestInterval, true);
 export const privateQueue = new RequestQueue(GatewayConfig.privateRequestInterval, true);
 export const backfillQueue = ingestQueue.background;
+export const priorityQueue = ingestQueue.priority;
+// the posts feed is most of the events, and skips some when it falls far enough behind
+const priority = new AsyncLocalStorage<true>();
+/** Requests made inside fn that don't name a queue go ahead of the other feeds */
+export const withPriority = async <T>(fn: () => Promise<T>): Promise<T> => priority.run(true, fn);
 export const SENSITIVE_KEYS = ["ip_addr", "creator_ip_addr", "updater_ip_addr", "banner_ip_addr", "last_ip_addr", "email"];
 
 // the queue whose slot the running request holds
 const holding = new AsyncLocalStorage<Scheduler>();
-const sameQueue = (a: Scheduler | undefined, b: Scheduler): boolean => a !== undefined && (a === b || (a === ingestQueue && b === backfillQueue) || (a === backfillQueue && b === ingestQueue));
+const queueOf = (scheduler: Scheduler): Scheduler => scheduler === backfillQueue || scheduler === priorityQueue ? ingestQueue : scheduler;
+const sameQueue = (a: Scheduler | undefined, b: Scheduler): boolean => a !== undefined && queueOf(a) === queueOf(b);
 
-export async function request<T>(description: string, fn: () => Promise<T>, queue: Scheduler = isRecovering() ? backfillQueue : ingestQueue, retries = 5): Promise<T> {
+export async function request<T>(description: string, fn: () => Promise<T>, queue: Scheduler = isRecovering() ? backfillQueue : priority.getStore() ? priorityQueue : ingestQueue, retries = 5): Promise<T> {
     // it'd wait for a slot the caller holds, enough of those at once and nothing in the queue moves again
     if (sameQueue(holding.getStore(), queue)) throw new Error(`${description}: requested from inside another request on the same queue`);
     for (let attempt = 1; ; attempt++) {

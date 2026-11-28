@@ -32,6 +32,30 @@ test("background runs whenever foreground is empty", async () => {
     expect(await order(4, 0, 3)).toEqual(["b0", "b1", "b2"]);
 });
 
+test("priority goes ahead of the rest of the foreground, but not the background's share", async () => {
+    const queue = new RequestQueue(2, false, 2);
+    const started: Array<string> = [];
+    const run = (name: string) => async (): Promise<void> => {
+        started.push(name);
+    };
+    const hold = queue.schedule(async () => Bun.sleep(20));
+    await Promise.all([
+        hold,
+        queue.schedule(run("f0")),
+        queue.schedule(run("f1")),
+        queue.background.schedule(run("b0")),
+        queue.priority.schedule(run("p0")),
+        queue.priority.schedule(run("p1")),
+    ]);
+    expect(started).toEqual(["b0", "p0", "p1", "f0", "f1"]);
+});
+
+test("requests in withPriority use the priority lane, and count as the same queue for nesting", async () => {
+    const { ingestQueue, request, withPriority } = await import("../../src/util/e621.ts");
+    const nested = withPriority(async () => request("outer", async () => request("inner", async () => 1, ingestQueue), undefined, 1));
+    expect(nested).rejects.toThrow("requested from inside another request on the same queue");
+});
+
 test("a request inside another on the same queue throws instead of deadlocking", async () => {
     const { authQueue, request } = await import("../../src/util/e621.ts");
     const nested = request("outer", async () => request("inner", async () => 1, authQueue), authQueue, 1);

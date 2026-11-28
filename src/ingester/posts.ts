@@ -6,7 +6,7 @@ import Redis from "../db/Redis.ts";
 import { publish, type EventContext } from "../gateway/events.ts";
 import { getRecovery, isActive } from "../gateway/recovery.ts";
 import { getSnapshots, saveSnapshots } from "../gateway/snapshots.ts";
-import { e621, request } from "../util/e621.ts";
+import { e621, request, withPriority } from "../util/e621.ts";
 
 import { searchPosts } from "./tagCategories.ts";
 
@@ -60,7 +60,7 @@ async function rememberVersions(posts: Array<E621.ExtendedPost>): Promise<void> 
 
 async function updaterOf(post: E621.ExtendedPost): Promise<EventContext | undefined> {
     const version = await PostVersionIndex.madeAt(post.id, post.updated_at, VERSION_SLACK_MS);
-    return version ? { updater_id: version.updater_id } : undefined;
+    return version?.updater_id ? { updater_id: version.updater_id } : undefined;
 }
 
 const statsChanged = (before: E621.Post, after: E621.Post): boolean => before.stats.fav_count !== after.stats.fav_count
@@ -103,6 +103,46 @@ export class PostsFeed {
         return this.cursor;
     }
 
+    private async pollUpdates(): Promise<PollResult> {
+        let cursor = this.cursor ?? await this.init();
+        // a recovery that covers where we are sends it, so there's no reason to go over it twice
+        const recovery = await getRecovery();
+        if (isActive(recovery) && recovery.sources.includes("posts") && Date.parse(recovery.from) <= cursor && Date.parse(recovery.to) > cursor) {
+            Debug("ingester:posts", `recovery ${recovery.id} covers up to ${recovery.to}, skipping ahead`);
+            cursor = this.cursor = Date.parse(recovery.to);
+            await Redis.hset(cursorKey, { [UPDATED_FIELD]: String(cursor) });
+        }
+
+        const since = cursor - OVERLAP_MS;
+        // each page is handled as it comes in, holding every page of a big backlog at once ran the ingester out of memory
+        const seen: Array<number> = [];
+        let newest = cursor, oldest = Infinity, published = 0, caughtUp = false;
+        for (let page = 1; page <= MAX_PAGES_PER_POLL && !caughtUp; page++) {
+            const posts = await search("order:updated", LIMIT, page);
+            const fresh = posts.filter(post => Date.parse(post.updated_at) > since && !seen.includes(post.id));
+            for (const post of fresh) {
+                seen.push(post.id);
+                newest = Math.max(newest, Date.parse(post.updated_at));
+                oldest = Math.min(oldest, Date.parse(post.updated_at));
+            }
+            published += await this.process(fresh, (post, stored) => {
+                const isNew = !stored && (post.id > this.maxID || Date.now() - Date.parse(post.created_at) < NEW_POST_WINDOW_MS);
+                if (isNew && post.id > this.maxID) this.maxID = post.id;
+                return isNew;
+            });
+            const last = posts.at(-1);
+            if (posts.length < LIMIT || (last && Date.parse(last.updated_at) <= since)) caughtUp = true;
+        }
+        const skipped = caughtUp || oldest === Infinity ? undefined : { from: since, to: oldest };
+        if (skipped) Debug("ingester:posts", `more than ${MAX_PAGES_PER_POLL * LIMIT} updates since ${new Date(since).toISOString()}, some were skipped`);
+        if (seen.length === 0) return { published: 0 };
+
+        this.cursor = newest;
+        await Redis.hset(cursorKey, { [UPDATED_FIELD]: String(this.cursor), [MAX_ID_FIELD]: String(this.maxID) });
+        return { published, skipped };
+    }
+
+    // order:updated only goes 750 pages deep, so busy id ranges are split until each fits
     private async process(found: Array<E621.ExtendedPost>, isNewPost: (post: E621.ExtendedPost, stored: boolean) => boolean): Promise<number> {
         if (found.length === 0) return 0;
         const posts = found.toSorted((a, b) => Date.parse(a.updated_at) - Date.parse(b.updated_at));
@@ -156,45 +196,9 @@ export class PostsFeed {
     }
 
     async poll(): Promise<PollResult> {
-        let cursor = this.cursor ?? await this.init();
-        // a recovery that covers where we are sends it, so there's no reason to go over it twice
-        const recovery = await getRecovery();
-        if (isActive(recovery) && recovery.sources.includes("posts") && Date.parse(recovery.from) <= cursor && Date.parse(recovery.to) > cursor) {
-            Debug("ingester:posts", `recovery ${recovery.id} covers up to ${recovery.to}, skipping ahead`);
-            cursor = this.cursor = Date.parse(recovery.to);
-            await Redis.hset(cursorKey, { [UPDATED_FIELD]: String(cursor) });
-        }
-
-        const since = cursor - OVERLAP_MS;
-        // each page is handled as it comes in, holding every page of a big backlog at once ran the ingester out of memory
-        const seen: Array<number> = [];
-        let newest = cursor, oldest = Infinity, published = 0, caughtUp = false;
-        for (let page = 1; page <= MAX_PAGES_PER_POLL && !caughtUp; page++) {
-            const posts = await search("order:updated", LIMIT, page);
-            const fresh = posts.filter(post => Date.parse(post.updated_at) > since && !seen.includes(post.id));
-            for (const post of fresh) {
-                seen.push(post.id);
-                newest = Math.max(newest, Date.parse(post.updated_at));
-                oldest = Math.min(oldest, Date.parse(post.updated_at));
-            }
-            published += await this.process(fresh, (post, stored) => {
-                const isNew = !stored && (post.id > this.maxID || Date.now() - Date.parse(post.created_at) < NEW_POST_WINDOW_MS);
-                if (isNew && post.id > this.maxID) this.maxID = post.id;
-                return isNew;
-            });
-            const last = posts.at(-1);
-            if (posts.length < LIMIT || (last && Date.parse(last.updated_at) <= since)) caughtUp = true;
-        }
-        const skipped = caughtUp || oldest === Infinity ? undefined : { from: since, to: oldest };
-        if (skipped) Debug("ingester:posts", `more than ${MAX_PAGES_PER_POLL * LIMIT} updates since ${new Date(since).toISOString()}, some were skipped`);
-        if (seen.length === 0) return { published: 0 };
-
-        this.cursor = newest;
-        await Redis.hset(cursorKey, { [UPDATED_FIELD]: String(this.cursor), [MAX_ID_FIELD]: String(this.maxID) });
-        return { published, skipped };
+        return withPriority(async () => this.pollUpdates());
     }
 
-    // order:updated only goes 750 pages deep, so busy id ranges are split until each fits
     async recover(from: number, to: number, created: Array<number>, stop: () => Promise<void>, checkpoint: Checkpoint<PostsCheckpoint>): Promise<number> {
         let state = checkpoint.state;
         if (state) {
