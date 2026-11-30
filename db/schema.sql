@@ -39,6 +39,17 @@ CREATE TYPE public.backfill_status AS ENUM (
 
 
 --
+-- Name: status_level; Type: TYPE; Schema: public; Owner: -
+--
+
+CREATE TYPE public.status_level AS ENUM (
+    'info',
+    'warning',
+    'error'
+);
+
+
+--
 -- Name: user_role; Type: TYPE; Schema: public; Owner: -
 --
 
@@ -260,6 +271,44 @@ CREATE TABLE public.snapshots (
 
 
 --
+-- Name: status_entries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.status_entries (
+    id bigint NOT NULL,
+    kind text NOT NULL,
+    source text,
+    level public.status_level NOT NULL,
+    message text NOT NULL,
+    details jsonb DEFAULT '{}'::jsonb NOT NULL,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    ended_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    completed_by text,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: status_entries_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.status_entries_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: status_entries_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.status_entries_id_seq OWNED BY public.status_entries.id;
+
+
+--
 -- Name: users; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -269,6 +318,13 @@ CREATE TABLE public.users (
     role public.user_role DEFAULT 'user'::public.user_role NOT NULL,
     messages_per_minute smallint DEFAULT 60 NOT NULL
 );
+
+
+--
+-- Name: status_entries id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_entries ALTER COLUMN id SET DEFAULT nextval('public.status_entries_id_seq'::regclass);
 
 
 --
@@ -349,6 +405,14 @@ ALTER TABLE ONLY public.sessions
 
 ALTER TABLE ONLY public.snapshots
     ADD CONSTRAINT snapshots_pkey PRIMARY KEY (resource, id);
+
+
+--
+-- Name: status_entries status_entries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.status_entries
+    ADD CONSTRAINT status_entries_pkey PRIMARY KEY (id);
 
 
 --
@@ -444,6 +508,27 @@ CREATE INDEX snapshots_tag_name ON public.snapshots USING btree (((data ->> 'nam
 
 
 --
+-- Name: status_entries_incomplete; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX status_entries_incomplete ON public.status_entries USING btree (started_at DESC) WHERE (completed_at IS NULL);
+
+
+--
+-- Name: status_entries_open; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX status_entries_open ON public.status_entries USING btree (kind, source) WHERE (ended_at IS NULL);
+
+
+--
+-- Name: status_entries_started_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX status_entries_started_at ON public.status_entries USING btree (started_at DESC);
+
+
+--
 -- Name: api_key_logins api_key_logins_user_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -521,4 +606,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261113140007'),
     ('20261113140008'),
     ('20261126205135'),
-    ('20261128224532');
+    ('20261128224532'),
+    ('20261130034145');

@@ -4,6 +4,7 @@ import z from "zod";
 
 import GatewayConfig from "../../config/GatewayConfig.ts";
 import OAuthLink from "../../db/models/OAuthLink.ts";
+import StatusEntry from "../../db/models/StatusEntry.ts";
 import User from "../../db/models/User.ts";
 import { ban, drop, listBans, unban } from "../../gateway/management.ts";
 import { listClients } from "../../gateway/presence.ts";
@@ -23,6 +24,7 @@ import Admin from "../views/Admin.tsx";
 import Bans from "../views/Bans.tsx";
 import Clients from "../views/Clients.tsx";
 import DatabaseStats from "../views/DatabaseStats.tsx";
+import StatusEntries from "../views/StatusEntries.tsx";
 import { render } from "../Views.ts";
 
 // shown as who banned someone or turned on slow mode, only oauth logins have a name stored
@@ -47,10 +49,10 @@ const optional = z.string().trim().transform(value => value === "" ? null : valu
 Router.new("/admin", "GET")
     .use(loginRequired("admin"))
     .handle(async (req) => {
-        const [recovery, slowMode, staff, feedHealth, feedControls, limited] = await Promise.all([getRecovery(), getSlowMode(), User.whereIn("role", ["admin", "owner"], {}, { order: { id: "ASC" } }), getFeedHealth(), getFeedControls(), User.withMessageLimits()]);
+        const [recovery, slowMode, staff, feedHealth, feedControls, limited, openStatus] = await Promise.all([getRecovery(), getSlowMode(), User.whereIn("role", ["admin", "owner"], {}, { order: { id: "ASC" } }), getFeedHealth(), getFeedControls(), User.withMessageLimits(), StatusEntry.incompleteCount()]);
         const links = await OAuthLink.whereIn("user_id", [...staff, ...limited].map(user => user.id));
         const names = new Map(links.map(link => [link.user_id, link.cached_data.user.name]));
-        return render(<Admin feedControls={feedControls} feedHealth={feedHealth} limited={limited} names={names} recovery={recovery} slowMode={slowMode} staff={staff} viewer={req.user} />);
+        return render(<Admin feedControls={feedControls} feedHealth={feedHealth} limited={limited} names={names} openStatus={openStatus} recovery={recovery} slowMode={slowMode} staff={staff} viewer={req.user} />);
     });
 
 Router.new("/admin/clients", "GET")
@@ -67,6 +69,50 @@ Router.new("/admin/bans", "GET")
 Router.new("/admin/database", "GET")
     .use(loginRequired("admin"))
     .handle(async () => render(<DatabaseStats stats={await getDatabaseStats()} />));
+
+const STATUS_PAGE_LIMIT = 200;
+
+Router.new("/admin/status", "GET")
+    .use(loginRequired("admin"))
+    .handle(async (req) => {
+        const incomplete = new URL(req.url).searchParams.get("incomplete") === "1";
+        const [entries, open] = await Promise.all([StatusEntry.list({ incomplete, limit: STATUS_PAGE_LIMIT }), StatusEntry.incompleteCount()]);
+        return render(<StatusEntries entries={entries.map(entry => entry.view(true))} incomplete={incomplete} open={open} />);
+    });
+
+const statusEntry = z.object({ id: z.coerce.number(), return_to: optional });
+
+Router.new("/admin/status/complete", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => statusEntry.parse(raw) }))
+    .handle(async (req) => {
+        const { id, return_to: returnTo } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        if (await StatusEntry.complete([id], await adminName(req.user)) === 0) return flashWithRedirect(back, "warning", I18n.t("web.admin.status.notOpen"));
+        Debug("http:admin", `#${req.user.id} completed status entry ${id}`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusCompleted", { id }));
+    });
+
+Router.new("/admin/status/reopen", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => statusEntry.parse(raw) }))
+    .handle(async (req) => {
+        const { id, return_to: returnTo } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        if (!await StatusEntry.reopen(id)) return flashWithRedirect(back, "warning", I18n.t("web.admin.status.notCompleted"));
+        Debug("http:admin", `#${req.user.id} reopened status entry ${id}`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusReopened", { id }));
+    });
+
+Router.new("/admin/status/complete-all", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => z.object({ return_to: optional }).parse(raw) }))
+    .handle(async (req) => {
+        const back = returnPath(req.parsedBody.return_to, "/admin/status");
+        const count = await StatusEntry.completeAll(await adminName(req.user));
+        Debug("http:admin", `#${req.user.id} completed ${count} status entries`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusCompletedAll", { count }));
+    });
 
 Router.new("/admin/message-limit", "POST")
     .use(loginRequired("admin"))

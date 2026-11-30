@@ -1,9 +1,11 @@
 import Debug from "@yiffy/debug";
 
 import IngesterConfig from "../config/IngesterConfig.ts";
+import { type StatusLevel } from "../db/models/StatusEntry.ts";
 import { publishNotice } from "../gateway/events.ts";
 import { itemsAfter } from "../gateway/history.ts";
-import { getRecovery, recoveryContext, saveRecovery, type Recovery } from "../gateway/recovery.ts";
+import { getRecovery, recoveryContext, saveRecovery, type Recovery, type RecoveryStatus } from "../gateway/recovery.ts";
+import { completeRecovered, tryLogStatus } from "../util/statusLog.ts";
 
 import { Feed, FEEDS } from "./feeds.ts";
 import { PostsFeed, type PostsCheckpoint } from "./posts.ts";
@@ -51,6 +53,22 @@ const total = (recovery: Recovery): number => Object.values(recovery.progress).r
 
 async function notice(recovery: Recovery, done: boolean): Promise<void> {
     await publishNotice("recovery", { done, from: recovery.from, to: recovery.to, sources: recovery.sources, ...done ? { status: recovery.status, events: recovery.events } : {} });
+}
+
+const RECOVERY_LEVELS = { done: "info", cancelled: "warning", failed: "error", pending: "info", running: "info" } satisfies Record<RecoveryStatus, StatusLevel>;
+
+// and the feed problems it filled in are completed
+async function logRecovery(recovery: Recovery): Promise<void> {
+    const completed = recovery.status === "done" ? await completeRecovered(recovery).catch(() => 0) : 0;
+    const failed = Object.entries(recovery.progress).filter(([, progress]) => progress.status === "failed").map(([name]) => name);
+    await tryLogStatus({
+        kind: "recovery",
+        level: recovery.status === "done" && failed.length !== 0 ? "warning" : RECOVERY_LEVELS[recovery.status],
+        message: `${recovery.id} ${recovery.status}, ${recovery.events} event(s)${failed.length === 0 ? "" : `, ${failed.join(", ")} failed`}${completed === 0 ? "" : `, filled in ${completed} problem(s)`}`,
+        details: { id: recovery.id, from: recovery.from, to: recovery.to, sources: recovery.sources, error: recovery.error },
+        started_at: new Date(recovery.started_at ?? recovery.requested_at),
+        ended_at: new Date(recovery.finished_at ?? Date.now()),
+    });
 }
 
 async function run(recovery: Recovery): Promise<void> {
@@ -120,6 +138,7 @@ async function run(recovery: Recovery): Promise<void> {
     recovery.finished_at = new Date().toISOString();
     await saveRecovery(recovery);
     await notice(recovery, true);
+    await logRecovery(recovery);
     Debug("ingester:recovery", `${recovery.id}: finished, ${recovery.events} event(s)`);
 }
 

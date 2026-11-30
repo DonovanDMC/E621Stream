@@ -69,6 +69,10 @@ const en = {
             messageLimit: "Messages a minute has to be {min}-{max}.",
             slowScale: "Slow mode has to be {min}-{max}x.",
             unknownFeed: "There isn't a feed called that.",
+            status: {
+                notCompleted: "That entry isn't completed.",
+                notOpen: "That entry doesn't exist, or it's already completed.",
+            },
             recovery: {
                 alreadyRunning: "A recovery is already running.",
                 backwards: "From has to be before to.",
@@ -94,6 +98,9 @@ const en = {
                 feedSlowOn: "<code>{name}</code> is polled {scale}x slower.",
                 recoveryCancelled: "Cancelled the recovery. What's been sent so far stays sent.",
                 recoveryStarted: "Started recovery <code>{id}</code>.",
+                statusCompleted: "Completed status entry #{id}.",
+                statusCompletedAll: "Completed {count} status entries.",
+                statusReopened: "Reopened status entry #{id}.",
                 slowOff: "Slow mode is off.",
                 slowOn: "Slow mode is on ({scale}x).",
                 unbanned: "Unbanned <strong>{user}</strong>.",

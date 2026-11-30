@@ -5,6 +5,7 @@ import DB from "../db/DB.ts";
 import Redis, { fieldsToObject, type StreamEntry } from "../db/Redis.ts";
 import { streamKey } from "../gateway/events.ts";
 import { splitID } from "../gateway/history.ts";
+import { Outage } from "../util/statusLog.ts";
 
 const ARCHIVE_MS = 1000;
 const EXPIRE_MS = 5 * 60_000;
@@ -104,22 +105,30 @@ export async function expire(): Promise<Array<string>> {
 
 /** Copies the stream every second and drops expired hours every few minutes. The first copy is waited for */
 export async function startArchive(): Promise<void> {
+    const copying = new Outage("archive", "copy"), expiring = new Outage("archive", "expire");
+    const logged = async (outage: Outage, err?: unknown): Promise<void> => {
+        await (err === undefined ? outage.ended() : outage.failed(err)).catch((logErr: unknown) => { Debug("ingester:archive", `couldn't log: ${String(logErr)}`); });
+    };
     const copy = async (): Promise<void> => {
-        const copied = await archive().catch((err: unknown) => {
+        const copied = await archive().catch(async (err: unknown) => {
             Debug("ingester:archive", `copying failed: ${String(err)}`);
+            await logged(copying, err);
             // in case it was a partition being dropped by hand
             partitions.length = 0;
-            return 0;
+            return null;
         });
-        if (copied >= PAGE) Debug("ingester:archive", `copied ${copied} event(s)`);
+        if (copied !== null) await logged(copying);
+        if (copied !== null && copied >= PAGE) Debug("ingester:archive", `copied ${copied} event(s)`);
         setTimeout(() => void copy(), ARCHIVE_MS);
     };
     const drop = async (): Promise<void> => {
-        const dropped = await expire().catch((err: unknown) => {
+        const dropped = await expire().catch(async (err: unknown) => {
             Debug("ingester:archive", `expiring failed: ${String(err)}`);
-            return [];
+            await logged(expiring, err);
+            return null;
         });
-        if (dropped.length !== 0) Debug("ingester:archive", `dropped ${dropped.join(", ")}`);
+        if (dropped !== null) await logged(expiring);
+        if (dropped !== null && dropped.length !== 0) Debug("ingester:archive", `dropped ${dropped.join(", ")}`);
         // not an interval, a slow one mustn't overlap the next
         setTimeout(() => void drop(), EXPIRE_MS);
     };

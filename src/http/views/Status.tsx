@@ -1,9 +1,8 @@
 import { REPOSITORY_URL, type BackfillProgress, type NamedFeed, type StatusData } from "../Status.ts";
 
 import Main from "./layouts/Main.tsx";
+import StatusLog from "./partials/StatusLog.tsx";
 import Time from "./partials/Time.tsx";
-
-import type { FeedIncident } from "../../ingester/feedLog.ts";
 
 const STATUS_CLASSES: Record<string, string> = {
     done: "text-success",
@@ -30,8 +29,6 @@ function ago(iso: string | null | undefined): string {
     const seconds = Math.round((Date.now() - Date.parse(iso)) / 1000);
     return seconds < 0 ? "just now" : `${duration(seconds)} ago`;
 }
-
-const since = (iso: string): string => duration(Math.round((Date.now() - Date.parse(iso)) / 1000));
 
 export default function Status({ data }: { data: StatusData }): JSX.Element {
     const { events, requests } = data;
@@ -102,9 +99,12 @@ export default function Status({ data }: { data: StatusData }): JSX.Element {
                     {data.feeds.map(feed => <FeedRow feed={feed} />)}
                 </Table>
 
-                <h2 class="h4 mt-4">Feed Log</h2>
-                <p class="text-body-secondary">Times a feed failed, how long for, and what could have been missed because of it. Skipped ranges are by updated_at, a recovery over them fills them in.</p>
-                <FeedLog feeds={data.feeds} log={data.feed_log} />
+                <h2 class="h4 mt-4">Status Log</h2>
+                <p class="text-body-secondary">
+                    Feeds failing or falling behind, recoveries, and anything else worth knowing about. Skipped ranges are by updated_at,
+                    a recovery over them fills them in and completes them.
+                </p>
+                <StatusLog entries={data.status_log} />
 
                 <h2 class="h4 mt-4">Event Types</h2>
                 <Table head={["Type", "Last hour", "Last 24 hours", "Total"]}>
@@ -325,37 +325,6 @@ function FeedRow({ feed }: { feed: NamedFeed }): JSX.Element {
             <td>{num(feed.published ?? 0)}</td>
             <td class={feed.error ? "text-danger text-break" : "text-body-secondary"} safe>{feed.error ? `${ago(feed.last_failed_at)}: ${feed.error}` : feed.last_failed_at ? ago(feed.last_failed_at) : ""}</td>
         </tr>
-    );
-}
-
-function FeedLog({ feeds, log }: { feeds: Array<NamedFeed>; log: Array<FeedIncident> }): JSX.Element {
-    // ones still going are only on the feed, they're logged once they end
-    const open = feeds.flatMap(feed => feed.outage ? [feed.outage] : []).toSorted((a, b) => b.started_at.localeCompare(a.started_at));
-    const incidents = [...open, ...log];
-    if (incidents.length === 0) return <p class="text-body-secondary">Nothing yet.</p>;
-    return (
-        <Table head={["Feed", "Started", "Length", "Failures", "Skipped", "Errors"]}>
-            {incidents.map(incident => (
-                <tr>
-                    <td><code safe>{incident.feed}</code></td>
-                    <td><Time date={new Date(incident.started_at)} /></td>
-                    <td>
-                        {incident.ended_at === null
-                            ? <span class="text-danger">ongoing, {since(incident.started_at)}</span>
-                            : incident.failures === 0 ? "" : duration(Math.round((incident.duration_ms ?? 0) / 1000))}
-                    </td>
-                    <td>{num(incident.failures)}</td>
-                    <td>
-                        {incident.skipped
-                            ? <span class="text-danger"><Time date={new Date(incident.skipped.from)} /> to <Time date={new Date(incident.skipped.to)} /></span>
-                            : incident.ended_at === null ? "" : "none"}
-                    </td>
-                    <td class="text-break">
-                        {incident.failures === 0 ? "too many changes to catch up on in one poll" : incident.errors.map(error => <div safe>{error}</div>)}
-                    </td>
-                </tr>
-            ))}
-        </Table>
     );
 }
 

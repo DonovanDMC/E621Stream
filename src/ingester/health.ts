@@ -1,8 +1,6 @@
 import Config from "../config/Config.ts";
 import Redis from "../db/Redis.ts";
 
-import type { FeedIncident } from "./feedLog.ts";
-
 const feedsKey = `${Config.redisPrefix}feeds`;
 
 export interface FeedHealth {
@@ -10,7 +8,6 @@ export interface FeedHealth {
     interval_ms: number;
     last_failed_at: string | null; // ISO timestamp
     last_ok_at: string | null; // ISO timestamp
-    outage: FeedIncident | null;
     /** Paused from the admin page */
     paused: boolean;
     published: number;
@@ -19,7 +16,10 @@ export interface FeedHealth {
 function parse(stored: string | undefined): Partial<FeedHealth> {
     if (!stored) return {};
     try {
-        return JSON.parse(stored) as Partial<FeedHealth>;
+        const health = JSON.parse(stored) as Partial<FeedHealth> & { outage?: unknown };
+        // from before outages went in the status log
+        delete health.outage;
+        return health;
     } catch {
         return {};
     }

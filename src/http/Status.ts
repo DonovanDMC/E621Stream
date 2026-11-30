@@ -2,13 +2,13 @@ import pkg from "../../package.json";
 import Config from "../config/Config.ts";
 import IngesterConfig from "../config/IngesterConfig.ts";
 import Backfill from "../db/models/Backfill.ts";
+import StatusEntry, { type StatusEntryView } from "../db/models/StatusEntry.ts";
 import Redis from "../db/Redis.ts";
 import { latestEvent } from "../gateway/events.ts";
 import { oldestID, splitID, storedCount } from "../gateway/history.ts";
 import { getRecovery, getRecoveryHistory, isActive, type Recovery } from "../gateway/recovery.ts";
 import { getSlowMode } from "../gateway/slowMode.ts";
 import { getDataCounts } from "../ingester/data.ts";
-import { getFeedLog, type FeedIncident } from "../ingester/feedLog.ts";
 import { getFeedHealth, type FeedHealth } from "../ingester/health.ts";
 import { getLatency, type Latency } from "../util/latency.ts";
 import { recent, totals, trackingSince, type Counts } from "../util/metrics.ts";
@@ -23,6 +23,7 @@ export async function connectionCount(): Promise<number> {
     return Object.values(await Redis.hgetall(clientsKey)).reduce((total, n) => total + Number(n), 0);
 }
 const CACHE_MS = 10_000;
+const STATUS_LOG_LIMIT = 100;
 
 export const REPOSITORY_URL = pkg.repository.url;
 
@@ -92,7 +93,6 @@ export interface StatusData {
         per_minute_last_hour: number;
         retained: number;
     } & Totals;
-    feed_log: Array<FeedIncident>;
     feeds: Array<NamedFeed>;
     gateway: { connections: number };
     generated_at: string;
@@ -110,6 +110,7 @@ export interface StatusData {
         per_second_last_hour: number;
         ratelimited: Totals;
     } & Totals;
+    status_log: Array<StatusEntryView>;
     tracking_since: string | null;
     version: string;
 }
@@ -173,7 +174,7 @@ function hidePerson(recovery: Recovery): Omit<Recovery, "requested_by"> {
 }
 
 async function build(): Promise<StatusData> {
-    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, feedLog, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates] = await Promise.all([
+    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, statusLog, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates] = await Promise.all([
         recent("minute", 60),
         recent("hour", 24),
         totals(),
@@ -184,7 +185,7 @@ async function build(): Promise<StatusData> {
         Redis.get(`${Config.redisPrefix}ingester:version`),
         Redis.get(`${Config.redisPrefix}ingester:idle`),
         getFeedHealth(),
-        getFeedLog(),
+        StatusEntry.list({ limit: STATUS_LOG_LIMIT }),
         Backfill.all(),
         connectionCount(),
         getDataCounts(),
@@ -235,7 +236,7 @@ async function build(): Promise<StatusData> {
             per_minute: minutes.map(m => ({ at: new Date(m.at).toISOString(), events: eventsOf(m.counts) })),
         },
         feeds,
-        feed_log: feedLog,
+        status_log: statusLog.map(entry => entry.view()),
         backfill: backfill.map(backfillProgress).toSorted((a, b) => a.source.localeCompare(b.source)),
         // who asked for it is only shown to admins
         recovery: recovery ? { ...hidePerson(recovery), active: isActive(recovery) } : null,

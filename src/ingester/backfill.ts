@@ -8,6 +8,7 @@ import Redis from "../db/Redis.ts";
 import { saveSnapshots, type SnapshotResourceType, type SnapshotTypeMap } from "../gateway/snapshots.ts";
 import { backfillQueue, e621, request } from "../util/e621.ts";
 import { count } from "../util/metrics.ts";
+import { Outage, tryLogStatus } from "../util/statusLog.ts";
 
 import { downloadExport, findExport } from "./exports.ts";
 import { isPrivateSet } from "./feeds.ts";
@@ -198,19 +199,27 @@ async function run(source: Crawl): Promise<boolean> {
     }
     await setState(source.name, { status: "done", cursor: 0, finished_at: new Date() });
     Debug("backfill", `${source.name}: done, ${stored} stored`);
+    await tryLogStatus({ kind: "backfill", source: source.name, level: "info", message: `done, ${stored.toLocaleString("en-US")} stored`, started_at: state?.started_at ?? new Date(), ended_at: new Date() });
     return true;
 }
 
 /** false when it isn't done, and should be tried again later */
+const outages = new Map<string, Outage>();
+
 export async function runBackfill(source: Crawl): Promise<boolean> {
     const start = Date.now();
+    let outage = outages.get(source.name);
+    if (!outage) outages.set(source.name, outage = new Outage("backfill", source.name));
     try {
-        if (!await run(source)) return false;
+        const done = await run(source);
+        await outage.ended().catch(() => null);
+        if (!done) return false;
         Debug("backfill", `${source.name} finished in ${Math.round((Date.now() - start) / 1000)}s`);
         return true;
     } catch (err) {
         Debug("backfill", `${source.name} failed, trying again in ${RETRY_MS / 60_000} minutes: ${String(err)}`);
         await setState(source.name, { status: "failed", error: String(err) }).catch(() => null);
+        await outage.failed(err).catch(() => null);
         return false;
     }
 }

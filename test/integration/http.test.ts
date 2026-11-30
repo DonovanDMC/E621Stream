@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { EVENT_TYPES } from "../../src/gateway/events.ts";
 import { STORED_RESOURCES } from "../../src/ingester/sources.ts";
+import { logStatus } from "../../src/util/statusLog.ts";
 import { reset, startService, stopService } from "../helpers.ts";
 
 const PORT = 4200, URL = `http://127.0.0.1:${PORT}`;
@@ -9,6 +10,8 @@ const PORT = 4200, URL = `http://127.0.0.1:${PORT}`;
 let server: Bun.Subprocess | undefined;
 beforeAll(async () => {
     await reset();
+    await logStatus({ kind: "feed_outage", source: "posts", level: "error", message: "failed 2 times", details: { failures: 2, errors: ["<b>boom</b>"] }, ended_at: null });
+    await logStatus({ kind: "feed_skipped", source: "tags", level: "warning", message: "skipped", details: { skipped: { from: "2026-11-01T00:00:00.000Z", to: "2026-11-01T00:05:00.000Z" } } });
     server = await startService("src/http/index.tsx", URL, { HTTP_PORT: String(PORT) });
 });
 afterAll(async () => stopService(server));
@@ -37,6 +40,16 @@ describe("json", () => {
     }
 });
 
+test("the status log is shown, without who completed things", async () => {
+    const json = await (await get("/status.json")).json() as { status_log: Array<Record<string, unknown>> };
+    expect(json.status_log.map(entry => entry.kind)).toEqual(["feed_outage", "feed_skipped"]);
+    expect(json.status_log[0]).not.toHaveProperty("completed_by");
+    const page = await (await get("/status")).text();
+    expect(page).toContain("ongoing");
+    expect(page).toContain("&lt;b&gt;boom&lt;/b&gt;");
+    expect(page).toContain("2026-11-01 00:05 UTC");
+});
+
 describe("pages", () => {
     for (const path of ["/", "/subscriptions", "/events", "/replaying", "/snapshots", "/compression", "/close-codes", "/clients", "/status"]) {
         test(path, async () => {
@@ -53,7 +66,7 @@ describe("pages", () => {
 });
 
 describe("logged in pages", () => {
-    for (const path of ["/user", "/admin", "/admin/clients", "/admin/bans", "/admin/database"]) {
+    for (const path of ["/user", "/admin", "/admin/clients", "/admin/bans", "/admin/database", "/admin/status"]) {
         test(`${path} sends you to log in, and isn't cached`, async () => {
             const res = await get(path);
             expect(res.status).toBeGreaterThanOrEqual(300);

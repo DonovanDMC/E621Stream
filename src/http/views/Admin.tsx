@@ -21,6 +21,8 @@ export interface AdminProps {
     limited: Array<User>;
     /** From oauth links, so not everyone has one */
     names: Map<number, string>;
+    /** Status entries that haven't been completed */
+    openStatus: number;
     recovery: Recovery | null;
     slowMode: SlowMode | null;
     /** Admins & owners */
@@ -36,10 +38,11 @@ const RECOVERY_CLASSES = {
     cancelled: "text-body-secondary",
 } satisfies Record<RecoveryStatus, string>;
 
-export default function Admin({ feedControls, feedHealth, limited, names, recovery, slowMode, staff, viewer }: AdminProps): JSX.Element {
+export default function Admin({ feedControls, feedHealth, limited, names, openStatus, recovery, slowMode, staff, viewer }: AdminProps): JSX.Element {
     return (
         <Main title="Admin" styles={["pages/admin"]}>
             <h1 class="h3">Admin</h1>
+            {openStatus !== 0 && <p class="text-warning">{openStatus} status entr{openStatus === 1 ? "y needs" : "ies need"} looking at, see the <a href="/admin/status?incomplete=1">status log</a>.</p>}
 
             <h2 class="h4 mt-4">Admins ({staff.length})</h2>
             <p class="text-body-secondary">{viewer.is("owner") ? <>Owners can only be changed with <code>e621stream promote</code>.</> : "Only owners can add or remove admins."}</p>
