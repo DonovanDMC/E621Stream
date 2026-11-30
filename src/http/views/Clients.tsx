@@ -48,7 +48,10 @@ function ClientList({ admins, clients }: { admins: Array<number>; clients: Array
                     {clients.map(client => (
                         <tr>
                             <td>{client.client === null ? <span class="text-body-secondary">unnamed</span> : <span safe>{client.client}</span>}</td>
-                            <td>{client.user_id === null ? <span class="text-body-secondary">anonymous</span> : <a href={`https://e621.net/users/${client.user_id}`} safe>{client.user ?? client.user_id}</a>}</td>
+                            <td>
+                                {client.user_id === null ? <span class="text-body-secondary">anonymous</span> : <a href={`https://e621.net/users/${client.user_id}`} safe>{client.user ?? client.user_id}</a>}
+                                <Auth auth={client.auth} />
+                            </td>
                             <td class={STATES[client.state][1]}>{STATES[client.state][0]}</td>
                             <td><Subscriptions id={client.session_id} subscriptions={client.subscriptions} /></td>
                             <td safe>{client.ip}</td>
@@ -67,6 +70,13 @@ function ClientList({ admins, clients }: { admins: Array<number>; clients: Array
             </table>
         </div>
     );
+}
+
+function Auth({ auth }: { auth: ListedClient["auth"] }): JSX.Element {
+    if (!auth) return <></>;
+    // api keys can always get private events
+    const text = auth.type === "api_key" ? "api key" : `token, private ${auth.private ? "enabled" : "disabled"}`;
+    return <div class="small text-body-secondary">{text}</div>;
 }
 
 function Subscriptions({ id, subscriptions }: { id: string; subscriptions: ListedClient["subscriptions"] }): JSX.Element {

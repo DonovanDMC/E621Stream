@@ -1,11 +1,12 @@
 import Config from "../config/Config.ts";
 import Redis from "../db/Redis.ts";
 
-import { sessions, type SessionState } from "./Session.ts";
+import { sessions, type SessionAuth, type SessionState } from "./Session.ts";
 
 import type { CompiledSubscription } from "./filter";
 
 export interface ListedClient {
+    auth: SessionAuth | null;
     client: string | null;
     connected_at: string;
     ip: string;
@@ -27,6 +28,7 @@ async function report(): Promise<void> {
     const listed: Array<ListedClient> = sessions
         .filter(s => s.isNot("closed"))
         .map(s => ({
+            auth: s.auth(),
             client: s.client,
             connected_at: s.connectedAt.toISOString(),
             ip: s.ws.data.ip,

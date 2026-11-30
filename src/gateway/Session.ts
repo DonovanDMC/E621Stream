@@ -62,6 +62,7 @@ const describeCredentials = (credentials: Credentials): string => "token" in cre
 const describeUser = (user: E621User): string => `${user.name} #${user.id}`;
 const isNotice = (item: StreamItem): item is StreamNotice => "notice" in item && item.notice;
 
+export interface SessionAuth { private: boolean; type: "api_key" | "token" }
 export type SessionState = "pending" | "live" | "replaying" | "closed";
 export default class Session {
     private backlog: Array<StreamItem> = [];
@@ -457,6 +458,12 @@ export default class Session {
             updatePrivate(this.privateMember);
         }
         return true;
+    }
+
+    /** How it authenticated, null if it didn't */
+    auth(): SessionAuth | null {
+        if (!this.credentials) return null;
+        return { private: this.canPrivate, type: "token" in this.credentials ? "token" : "api_key" };
     }
 
     cleanup(): void {
