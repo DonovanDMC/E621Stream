@@ -44,7 +44,7 @@ export function parseAuthHeader(header: string | null): Credentials | null {
     return null;
 }
 
-export type VerifyResult = { ok: false; reason: string } | { ok: true; private: boolean; user: E621User };
+export type VerifyResult = { ok: false; reason: string } | { ok: true; private: boolean; token_id?: number; user: E621User };
 export async function verify(credentials: Credentials): Promise<VerifyResult> {
     if ("token" in credentials) return verifyToken(credentials.token);
     const key = cacheKey(credentials);
@@ -77,5 +77,5 @@ async function verifyToken(token: string): Promise<VerifyResult> {
     if (!link) return { ok: false, reason: I18n.t("gateway.auth.revoked") };
     if (link.cached_data.banned) return { ok: false, reason: I18n.t("gateway.auth.banned") };
     await gwt.update({ last_used_at: new Date() });
-    return { ok: true, private: link.full && gwt.private_events, user: link.cached_data.user };
+    return { ok: true, private: link.full && gwt.private_events, token_id: gwt.id, user: link.cached_data.user };
 }

@@ -1,16 +1,18 @@
 import HTTPConfig from "../../config/HTTPConfig.ts";
 import { MAX_TOKEN_NAME_LENGTH } from "../../util/Constants.ts";
 
+import { STATES, Subscriptions } from "./Clients.tsx";
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
 import Time from "./partials/Time.tsx";
 
 import type GatewayToken from "../../db/models/GatewayToken.ts";
 import type OAuthLink from "../../db/models/OAuthLink.ts";
+import type { ListedClient } from "../../gateway/presence.ts";
 
-export default function UserHome({ link, tokens }: { link: OAuthLink | null; tokens: Array<GatewayToken> }): JSX.Element {
+export default function UserHome({ clients, link, tokens }: { clients: Array<ListedClient>; link: OAuthLink | null; tokens: Array<GatewayToken> }): JSX.Element {
     return (
-        <Main title="User Home">
+        <Main title="User Home" styles={["pages/clients"]}>
             <h2 class="h4 mt-4">Tokens ({tokens.length}/{HTTPConfig.maxTokensPerUser})</h2>
             <p class="text-body-secondary">
                 Send in <code>identify</code> as <code>{"auth: { token }"}</code>, or as an <code>Authorization: Bearer</code> header when connecting.<br />
@@ -20,6 +22,9 @@ export default function UserHome({ link, tokens }: { link: OAuthLink | null; tok
             <hr />
             {tokens.length === 0 ? <p>No Tokens Yet</p> : <TokenList tokens={tokens} link={link} />}
             {tokens.length < HTTPConfig.maxTokensPerUser && <CreateTokenForm />}
+            <h2 class="h4 mt-5">Connections ({clients.length})</h2>
+            <p class="text-body-secondary">Gateway connections using your tokens or api key.</p>
+            {clients.length === 0 ? <p>Nothing's connected.</p> : <ConnectionList clients={clients} tokens={tokens} />}
         </Main>
     );
 }
@@ -53,6 +58,48 @@ function TokenList({ link, tokens }: { link: OAuthLink | null; tokens: Array<Gat
                 </tbody>
             </table>
         </div>
+    );
+}
+
+function ConnectionList({ clients, tokens }: { clients: Array<ListedClient>; tokens: Array<GatewayToken> }): JSX.Element {
+    return (
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Client</th>
+                        <th scope="col">Using</th>
+                        <th scope="col">State</th>
+                        <th scope="col">Subscriptions</th>
+                        <th scope="col">Connected</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {clients.map(client => (
+                        <tr>
+                            <td>{client.client === null ? <span class="text-body-secondary">unnamed</span> : <span safe>{client.client}</span>}</td>
+                            <td><Using auth={client.auth} tokens={tokens} /></td>
+                            <td class={STATES[client.state][1]}>{STATES[client.state][0]}</td>
+                            <td><Subscriptions id={client.session_id} subscriptions={client.subscriptions} /></td>
+                            <td><Time date={new Date(client.connected_at)} /></td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+function Using({ auth, tokens }: { auth: ListedClient["auth"]; tokens: Array<GatewayToken> }): JSX.Element {
+    if (!auth) return <></>;
+    if (auth.type === "api_key") return <>api key</>;
+    // a deleted token's sessions stay connected for up to a minute
+    const token = tokens.find(t => t.id === auth.token_id);
+    return (
+        <>
+            {token ? <span safe>{token.name}</span> : <span class="text-body-secondary">deleted token</span>}
+            <div class="small text-body-secondary">private {auth.private ? "enabled" : "disabled"}</div>
+        </>
     );
 }
 

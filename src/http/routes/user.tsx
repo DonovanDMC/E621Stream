@@ -5,6 +5,7 @@ import HTTPConfig from "../../config/HTTPConfig.ts";
 import GatewayToken from "../../db/models/GatewayToken.ts";
 import OAuthLink from "../../db/models/OAuthLink.ts";
 import { recheckToken } from "../../gateway/management.ts";
+import { listClients } from "../../gateway/presence.ts";
 import I18n from "../../util/I18n.ts";
 import { clientIP, returnPath } from "../../util/util.ts";
 import { flashWithRedirect } from "../Flash.ts";
@@ -17,9 +18,8 @@ import { render } from "../Views.ts";
 Router.new("/user", "GET")
     .use(loginRequired())
     .handle(async (req) => {
-        const tokens = await GatewayToken.where({ user_id: req.user.id });
-        const link = await OAuthLink.findBy({ user_id: req.user.id });
-        return render(<UserHome tokens={tokens} link={link} />);
+        const [tokens, link, clients] = await Promise.all([GatewayToken.where({ user_id: req.user.id }), OAuthLink.findBy({ user_id: req.user.id }), listClients()]);
+        return render(<UserHome clients={clients.filter(client => client.user_id === req.user.id)} tokens={tokens} link={link} />);
     });
 
 Router.new("/user/login", "GET")

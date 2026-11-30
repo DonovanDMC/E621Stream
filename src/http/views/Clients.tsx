@@ -4,7 +4,7 @@ import Time from "./partials/Time.tsx";
 
 import type { ListedClient } from "../../gateway/presence.ts";
 
-const STATES = {
+export const STATES = {
     pending: ["identifying", "text-body-secondary"],
     replaying: ["replaying", "text-info"],
     live: ["live", "text-success"],
@@ -79,7 +79,7 @@ function Auth({ auth }: { auth: ListedClient["auth"] }): JSX.Element {
     return <div class="small text-body-secondary">{text}</div>;
 }
 
-function Subscriptions({ id, subscriptions }: { id: string; subscriptions: ListedClient["subscriptions"] }): JSX.Element {
+export function Subscriptions({ id, subscriptions }: { id: string; subscriptions: ListedClient["subscriptions"] }): JSX.Element {
     if (subscriptions.length === 0) return <span class="text-body-secondary">none</span>;
     const items = subscriptions.map((sub) => {
         const types = [...sub.types, ...sub.privateTypes].join(", ");

@@ -21,7 +21,8 @@ describe("gateway tokens", () => {
 
     test("verify gives the user from the oauth link", async () => {
         const { token } = await tokenUser(1, { privateEvents: true });
-        expect(await verify({ token })).toEqual({ ok: true, private: true, user: { id: 1, name: "user_1", level: 20, level_string: "Member" } });
+        const gwt = await GatewayToken.findByToken(token);
+        expect(await verify({ token })).toEqual({ ok: true, private: true, token_id: gwt!.id, user: { id: 1, name: "user_1", level: 20, level_string: "Member" } });
         expect((await GatewayToken.findByToken(token))?.last_used_at).toBeInstanceOf(Date);
     });
 

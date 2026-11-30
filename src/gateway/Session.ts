@@ -62,7 +62,7 @@ const describeCredentials = (credentials: Credentials): string => "token" in cre
 const describeUser = (user: E621User): string => `${user.name} #${user.id}`;
 const isNotice = (item: StreamItem): item is StreamNotice => "notice" in item && item.notice;
 
-export interface SessionAuth { private: boolean; type: "api_key" | "token" }
+export type SessionAuth = { private: boolean; type: "api_key" } | { private: boolean; token_id: number | null; type: "token" };
 export type SessionState = "pending" | "live" | "replaying" | "closed";
 export default class Session {
     private backlog: Array<StreamItem> = [];
@@ -75,6 +75,7 @@ export default class Session {
     private messageTimes: Array<number> = [];
     private privateBacklog: Array<PrivateEvent> = [];
     private privateMember: PrivateMember | null = null;
+    private tokenID: number | null = null;
     client: string | null = null;
     readonly connectedAt = new Date();
     readonly id = randomUUID();
@@ -255,6 +256,7 @@ export default class Session {
 
             this.credentials = credentials;
             this.canPrivate = result.private;
+            this.tokenID = result.token_id ?? null;
             this.user = result.user;
             bumpConnections("user", result.user.id, 1);
         }
@@ -463,7 +465,7 @@ export default class Session {
     /** How it authenticated, null if it didn't */
     auth(): SessionAuth | null {
         if (!this.credentials) return null;
-        return { private: this.canPrivate, type: "token" in this.credentials ? "token" : "api_key" };
+        return "token" in this.credentials ? { private: this.canPrivate, token_id: this.tokenID, type: "token" } : { private: this.canPrivate, type: "api_key" };
     }
 
     cleanup(): void {
