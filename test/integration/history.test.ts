@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from "bun:test";
 
+import DB from "../../src/db/DB.ts";
 import Redis, { objectToFields, parseEntry, type StreamEntry } from "../../src/db/Redis.ts";
 import { publish, publishNotice, streamKey, type StreamItem } from "../../src/gateway/events.ts";
 import { itemsAfter, oldestID, storedCount } from "../../src/gateway/history.ts";
@@ -64,3 +65,21 @@ test("hours older than the replay period are dropped", async () => {
     expect((await all()).map(item => item.id)).toEqual([kept]);
     expect(await oldestID()).toBe(kept);
 });
+
+test("an hour that's locked isn't waited on", async () => {
+    await publishAt(Date.now() - (100 * HOUR_MS), 1);
+    await archive();
+    const held = await DB.reserve();
+    try {
+        await held`BEGIN`;
+        await held`SELECT count(*) FROM events`;
+        const started = Date.now();
+        const err = await expire().then(() => null, (error: unknown) => error);
+        expect(String(err)).toMatch(/couldn't drop events_\d{10}: .*held by/);
+        expect(Date.now() - started).toBeLessThan(15_000);
+    } finally {
+        await held`ROLLBACK`;
+        held.release();
+    }
+    expect((await expire()).length).toBe(1);
+}, 30_000);

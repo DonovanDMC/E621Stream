@@ -111,22 +111,13 @@ export function versionOf<Type extends SnapshotResourceType>(type: Type, data: S
 }
 
 export async function saveSnapshot<Type extends SnapshotResourceType>(type: Type, data: SnapshotTypeMap[Type]): Promise<Snapshot> {
-    const saveData = pickData(type, data);
-    const version = versionOf(type, data);
-
-    let snapshot = await Snapshot.find(type, data.id);
-    if (snapshot) {
-        await snapshot.update({ data: saveData, version });
-    } else {
-        snapshot = await Snapshot.create({
-            resource: type,
-            id: data.id,
-            version,
-            data: saveData,
-        });
-    }
-
-    return snapshot;
+    // two feeds can save the same record at once, like comments and comment updates
+    return Snapshot.upsert({
+        resource: type,
+        id: data.id,
+        version: versionOf(type, data),
+        data: pickData(type, data),
+    });
 }
 
 export async function removeSnapshot(type: SnapshotResourceType, id: number): Promise<Snapshot | null> {

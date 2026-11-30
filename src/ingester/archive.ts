@@ -58,6 +58,27 @@ export async function archive(): Promise<number> {
     return copied;
 }
 
+/**
+ * Dropping a partition locks all of events, so if something's holding it this gives up rather than waiting.
+ * Waiting would hold up everything else that uses events, and the pool with it
+ */
+async function dropPartition(name: string): Promise<void> {
+    try {
+        await DB.begin(async (tx) => {
+            await tx`SET LOCAL lock_timeout = '5s'`;
+            await tx.unsafe(`DROP TABLE IF EXISTS "${name}"`);
+        });
+    } catch (err) {
+        const holders = await DB<Array<{ age: string | null; pid: number; query: string; state: string | null; type: string }>>`
+            SELECT DISTINCT a.pid, a.backend_type AS type, a.state, (now() - a.xact_start)::text AS age, left(a.query, 200) AS query
+            FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+            WHERE l.granted AND l.relation IN ('events'::regclass, to_regclass(${name})) AND a.pid <> pg_backend_pid()
+        `.catch(() => []);
+        const held = holders.map(h => `${h.pid} (${h.type}, ${h.state ?? "?"} for ${h.age ?? "?"}): ${h.query}`).join("; ");
+        throw new Error(`couldn't drop ${name}: ${String(err)}${held ? `, held by ${held}` : ""}`, { cause: err });
+    }
+}
+
 /** Drops the hours that are all older than the replay period */
 export async function expire(): Promise<Array<string>> {
     if (Config.replayPeriod === 0) return [];
@@ -73,7 +94,7 @@ export async function expire(): Promise<Array<string>> {
         if (!match) continue;
         const hour = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]));
         if (hour + HOUR_MS > before) continue;
-        await DB.unsafe(`DROP TABLE "${name}"`);
+        await dropPartition(name);
         const known = partitions.indexOf(hour);
         if (known !== -1) partitions.splice(known, 1);
         dropped.push(name);
@@ -99,8 +120,9 @@ export async function startArchive(): Promise<void> {
             return [];
         });
         if (dropped.length !== 0) Debug("ingester:archive", `dropped ${dropped.join(", ")}`);
+        // not an interval, a slow one mustn't overlap the next
+        setTimeout(() => void drop(), EXPIRE_MS);
     };
     await copy();
     await drop();
-    setInterval(() => void drop(), EXPIRE_MS);
 }
