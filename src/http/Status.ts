@@ -23,7 +23,7 @@ export async function connectionCount(): Promise<number> {
     return Object.values(await Redis.hgetall(clientsKey)).reduce((total, n) => total + Number(n), 0);
 }
 const CACHE_MS = 10_000;
-const STATUS_LOG_LIMIT = 100;
+export const STATUS_LOG_PER_PAGE = 50;
 
 export const REPOSITORY_URL = pkg.repository.url;
 
@@ -111,6 +111,7 @@ export interface StatusData {
         ratelimited: Totals;
     } & Totals;
     status_log: Array<StatusEntryView>;
+    status_log_page: { page: number; pages: number; total: number };
     tracking_since: string | null;
     version: string;
 }
@@ -173,8 +174,8 @@ function hidePerson(recovery: Recovery): Omit<Recovery, "requested_by"> {
     return copy as Omit<Recovery, "requested_by">;
 }
 
-async function build(): Promise<StatusData> {
-    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, statusLog, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates] = await Promise.all([
+async function build(): Promise<Omit<StatusData, "status_log" | "status_log_page">> {
+    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates] = await Promise.all([
         recent("minute", 60),
         recent("hour", 24),
         totals(),
@@ -185,7 +186,6 @@ async function build(): Promise<StatusData> {
         Redis.get(`${Config.redisPrefix}ingester:version`),
         Redis.get(`${Config.redisPrefix}ingester:idle`),
         getFeedHealth(),
-        StatusEntry.list({ limit: STATUS_LOG_LIMIT }),
         Backfill.all(),
         connectionCount(),
         getDataCounts(),
@@ -236,7 +236,6 @@ async function build(): Promise<StatusData> {
             per_minute: minutes.map(m => ({ at: new Date(m.at).toISOString(), events: eventsOf(m.counts) })),
         },
         feeds,
-        status_log: statusLog.map(entry => entry.view()),
         backfill: backfill.map(backfillProgress).toSorted((a, b) => a.source.localeCompare(b.source)),
         // who asked for it is only shown to admins
         recovery: recovery ? { ...hidePerson(recovery), active: isActive(recovery) } : null,
@@ -245,12 +244,13 @@ async function build(): Promise<StatusData> {
     };
 }
 
-let cache: { at: number; data: Promise<StatusData> } | null = null;
-/** Built at most every 10 seconds, it's a lot of redis calls */
-export async function getStatus(): Promise<StatusData> {
+let cache: { at: number; data: Promise<Awaited<ReturnType<typeof build>>> } | null = null;
+/** Built at most every 10 seconds, it's a lot of redis calls. The log isn't cached, it's paged */
+export async function getStatus(logPage = 1): Promise<StatusData> {
     if (!cache || Date.now() - cache.at > CACHE_MS) {
         cache = { at: Date.now(), data: build() };
         cache.data.catch(() => { cache = null; });
     }
-    return cache.data;
+    const [data, log] = await Promise.all([cache.data, StatusEntry.paged({ limit: STATUS_LOG_PER_PAGE, page: logPage })]);
+    return { ...data, status_log: log.entries.map(entry => entry.view()), status_log_page: { page: log.page, pages: log.pages, total: log.total } };
 }

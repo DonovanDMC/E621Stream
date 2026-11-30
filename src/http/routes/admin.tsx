@@ -70,14 +70,15 @@ Router.new("/admin/database", "GET")
     .use(loginRequired("admin"))
     .handle(async () => render(<DatabaseStats stats={await getDatabaseStats()} />));
 
-const STATUS_PAGE_LIMIT = 200;
+const STATUS_PER_PAGE = 100;
 
 Router.new("/admin/status", "GET")
     .use(loginRequired("admin"))
     .handle(async (req) => {
-        const incomplete = new URL(req.url).searchParams.get("incomplete") === "1";
-        const [entries, open] = await Promise.all([StatusEntry.list({ incomplete, limit: STATUS_PAGE_LIMIT }), StatusEntry.incompleteCount()]);
-        return render(<StatusEntries entries={entries.map(entry => entry.view(true))} incomplete={incomplete} open={open} />);
+        const params = new URL(req.url).searchParams;
+        const incomplete = params.get("incomplete") === "1";
+        const [log, open] = await Promise.all([StatusEntry.paged({ incomplete, limit: STATUS_PER_PAGE, page: Number(params.get("page")) || 1 }), StatusEntry.incompleteCount()]);
+        return render(<StatusEntries entries={log.entries.map(entry => entry.view(true))} incomplete={incomplete} open={open} page={log.page} pages={log.pages} total={log.total} />);
     });
 
 const statusEntry = z.object({ id: z.coerce.number(), return_to: optional });

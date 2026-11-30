@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { pageNumbers } from "../../src/http/views/partials/Pager.tsx";
 import StatusEntries from "../../src/http/views/StatusEntries.tsx";
 
 import type { StatusEntryView } from "../../src/db/models/StatusEntry.ts";
@@ -14,6 +15,9 @@ test("admins can complete open entries and reopen completed ones, but not info",
         <StatusEntries
             incomplete={false}
             open={1}
+            page={1}
+            pages={1}
+            total={3}
             entries={[
                 entry({ id: 1 }),
                 entry({ id: 2, completed_at: "2026-11-01T01:00:00.000Z", completed_by: "<i>someone</i>" }),
@@ -29,8 +33,25 @@ test("admins can complete open entries and reopen completed ones, but not info",
 });
 
 test("kinds are shown by name, unless they don't have one", async () => {
-    const html = await <StatusEntries incomplete={false} open={0} entries={[entry({ id: 1 }), entry({ id: 2, kind: "something_new" })]} />;
+    const html = await <StatusEntries incomplete={false} open={0} page={1} pages={1} total={2} entries={[entry({ id: 1 }), entry({ id: 2, kind: "something_new" })]} />;
     expect(html).toContain("Feed skipped updates");
     expect(html).not.toContain(">feed_skipped<");
     expect(html).toContain(">something_new<");
+});
+
+test("pages near the current one are linked, the rest are cut down to the first and last", () => {
+    expect(pageNumbers(1, 1)).toEqual([1]);
+    expect(pageNumbers(1, 4)).toEqual([1, 2, 3, 4]);
+    expect(pageNumbers(1, 10)).toEqual([1, 2, 3, null, 10]);
+    expect(pageNumbers(6, 10)).toEqual([1, null, 4, 5, 6, 7, 8, null, 10]);
+    expect(pageNumbers(10, 10)).toEqual([1, null, 8, 9, 10]);
+});
+
+test("the admin pager keeps the open filter, and completing comes back to the same page", async () => {
+    const html = await <StatusEntries incomplete open={250} page={2} pages={3} total={250} entries={[entry({ id: 1 })]} />;
+    expect(html).toContain("href=\"/admin/status?incomplete=1&page=3\"");
+    // page 1 is left off
+    expect(html).toContain("href=\"/admin/status?incomplete=1\"");
+    expect(html).toContain("name=\"return_to\" value=\"/admin/status?incomplete=1&page=2\"");
+    expect(await <StatusEntries incomplete={false} open={0} page={1} pages={1} total={1} entries={[entry({ id: 1 })]} />).not.toContain("pagination");
 });

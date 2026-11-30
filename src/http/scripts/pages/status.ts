@@ -5,7 +5,8 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 async function refresh(): Promise<void> {
     clearTimeout(timer);
     try {
-        const res = await fetch(location.pathname, { cache: "no-store" });
+        // with the query, so a status log page stays on that page
+        const res = await fetch(`${location.pathname}${location.search}`, { cache: "no-store" });
         if (res.ok) {
             const next = new DOMParser().parseFromString(await res.text(), "text/html").querySelector("#status");
             if (next) document.querySelector("#status")?.replaceWith(next);

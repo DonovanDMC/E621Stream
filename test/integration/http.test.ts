@@ -40,6 +40,13 @@ describe("json", () => {
     }
 });
 
+test("the status log is paged", async () => {
+    const json = await (await get("/status.json?log_page=5")).json() as { status_log: Array<unknown>; status_log_page: unknown };
+    // two entries fit on one page, so past the end is page 1
+    expect(json.status_log_page).toEqual({ page: 1, pages: 1, total: 2 });
+    expect(json.status_log).toHaveLength(2);
+});
+
 test("the status log is shown, without who completed things", async () => {
     const json = await (await get("/status.json")).json() as { status_log: Array<Record<string, unknown>> };
     expect(json.status_log.map(entry => entry.kind)).toEqual(["feed_outage", "feed_skipped"]);

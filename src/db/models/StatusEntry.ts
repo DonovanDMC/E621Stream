@@ -38,6 +38,15 @@ export interface StatusEntryView {
 export interface StatusFilter {
     incomplete?: boolean;
     limit?: number;
+    /** From 1 */
+    page?: number;
+}
+
+export interface StatusPage {
+    entries: Array<StatusEntry>;
+    page: number;
+    pages: number;
+    total: number;
 }
 
 // what an update or delete says about how many rows it changed
@@ -88,14 +97,23 @@ export default class StatusEntry extends Model<StatusEntryAttributes> {
     }
 
     /** Newest first, ongoing ones before the rest */
-    static async list({ incomplete = false, limit = 100 }: StatusFilter = {}): Promise<Array<StatusEntry>> {
+    static async list({ incomplete = false, limit = 100, page = 1 }: StatusFilter = {}): Promise<Array<StatusEntry>> {
         const rows = await DB<Array<{ id: string }>>`
             SELECT id FROM status_entries ${incomplete ? DB`WHERE completed_at IS NULL` : DB``}
-            ORDER BY (ended_at IS NULL) DESC, started_at DESC, id DESC LIMIT ${limit}
+            ORDER BY (ended_at IS NULL) DESC, started_at DESC, id DESC LIMIT ${limit} OFFSET ${(page - 1) * limit}
         `;
         const order = rows.map(row => Number(row.id));
         const entries = await this.whereIn("id", order);
         return entries.toSorted((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    }
+
+    /** A page of list, one past the end is the last one */
+    static async paged({ incomplete = false, limit = 100, page = 1 }: StatusFilter = {}): Promise<StatusPage> {
+        const [row] = await DB<Array<{ count: string }>>`SELECT count(*) AS count FROM status_entries ${incomplete ? DB`WHERE completed_at IS NULL` : DB``}`;
+        const total = Number(row?.count ?? 0);
+        const pages = Math.max(1, Math.ceil(total / limit));
+        const current = Math.min(Math.max(1, Math.floor(page)), pages);
+        return { entries: await this.list({ incomplete, limit, page: current }), page: current, pages, total };
     }
 
     /** Completed ones older than this are deleted */

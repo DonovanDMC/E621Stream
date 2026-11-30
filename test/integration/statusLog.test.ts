@@ -106,3 +106,19 @@ test("the old feed log is moved out of redis", async () => {
     await importFeedLog();
     expect(await all()).toHaveLength(2);
 });
+
+test("the log is paged in the same order, past the end is the last page", async () => {
+    const ids: Array<number> = [];
+    for (let i = 0; i < 5; i++) ids.push((await logStatus({ kind: "feed_skipped", source: "posts", level: "warning", message: String(i), started_at: new Date(Date.UTC(2026, 10, 1, i)) })).id);
+    await logStatus({ kind: "ingester", level: "info", message: "started", started_at: new Date(Date.UTC(2026, 10, 1, 9)) });
+    const newestFirst = ids.toReversed();
+    const first = await StatusEntry.paged({ incomplete: true, limit: 2 });
+    expect(first).toMatchObject({ page: 1, pages: 3, total: 5 });
+    expect(first.entries.map(entry => entry.id)).toEqual(newestFirst.slice(0, 2));
+    expect((await StatusEntry.paged({ incomplete: true, limit: 2, page: 2 })).entries.map(entry => entry.id)).toEqual(newestFirst.slice(2, 4));
+    const past = await StatusEntry.paged({ incomplete: true, limit: 2, page: 99 });
+    expect(past.page).toBe(3);
+    expect(past.entries.map(entry => entry.id)).toEqual(newestFirst.slice(4));
+    expect(await StatusEntry.paged({ limit: 2, page: -1 })).toMatchObject({ page: 1, pages: 3, total: 6 });
+    expect(await StatusEntry.paged({ incomplete: true })).toMatchObject({ page: 1, pages: 1 });
+});

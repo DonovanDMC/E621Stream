@@ -1,6 +1,7 @@
 import { REPOSITORY_URL, type BackfillProgress, type NamedFeed, type StatusData } from "../Status.ts";
 
 import Main from "./layouts/Main.tsx";
+import Pager from "./partials/Pager.tsx";
 import StatusLog from "./partials/StatusLog.tsx";
 import Time from "./partials/Time.tsx";
 
@@ -99,12 +100,13 @@ export default function Status({ data }: { data: StatusData }): JSX.Element {
                     {data.feeds.map(feed => <FeedRow feed={feed} />)}
                 </Table>
 
-                <h2 class="h4 mt-4">Status Log</h2>
+                <h2 class="h4 mt-4" id="status-log">Status Log</h2>
                 <p class="text-body-secondary">
                     Feeds failing or falling behind, recoveries, and anything else worth knowing about. Skipped ranges are by updated_at,
                     a recovery over them fills them in and completes them.
                 </p>
                 <StatusLog entries={data.status_log} />
+                <Pager href={page => `/status?log_page=${page}#status-log`} label="Status log pages" page={data.status_log_page.page} pages={data.status_log_page.pages} />
 
                 <h2 class="h4 mt-4">Event Types</h2>
                 <Table head={["Type", "Last hour", "Last 24 hours", "Total"]}>
