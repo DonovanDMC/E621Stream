@@ -4,7 +4,7 @@ import IngesterConfig from "../config/IngesterConfig.ts";
 import { type StatusLevel } from "../db/models/StatusEntry.ts";
 import { publishNotice } from "../gateway/events.ts";
 import { itemsAfter } from "../gateway/history.ts";
-import { getRecovery, recoveryContext, saveRecovery, type Recovery, type RecoveryStatus } from "../gateway/recovery.ts";
+import { getRecovery, recoveryContext, recoveryData, saveRecovery, type Recovery, type RecoveryStatus } from "../gateway/recovery.ts";
 import { completeRecovered, tryLogStatus } from "../util/statusLog.ts";
 
 import { Feed, FEEDS } from "./feeds.ts";
@@ -51,8 +51,8 @@ async function alreadySent(from: number, sources: Array<string>): Promise<Map<st
 
 const total = (recovery: Recovery): number => Object.values(recovery.progress).reduce((sum, progress) => sum + progress.events, 0);
 
-async function notice(recovery: Recovery, done: boolean): Promise<void> {
-    await publishNotice("recovery", { done, from: recovery.from, to: recovery.to, sources: recovery.sources, ...done ? { status: recovery.status, events: recovery.events } : {} });
+async function notice(recovery: Recovery): Promise<void> {
+    await publishNotice("recovery", recoveryData(recovery));
 }
 
 const RECOVERY_LEVELS = { done: "info", cancelled: "warning", failed: "error", pending: "info", running: "info" } satisfies Record<RecoveryStatus, StatusLevel>;
@@ -89,7 +89,7 @@ async function run(recovery: Recovery): Promise<void> {
     recovery.status = "running";
     recovery.started_at ??= new Date().toISOString();
     await save();
-    if (!resumed) await notice(recovery, false);
+    if (!resumed) await notice(recovery);
     try {
         const sent = await alreadySent(from, recovery.sources);
         for (const name of recovery.sources) {
@@ -137,7 +137,7 @@ async function run(recovery: Recovery): Promise<void> {
     }
     recovery.finished_at = new Date().toISOString();
     await saveRecovery(recovery);
-    await notice(recovery, true);
+    await notice(recovery);
     await logRecovery(recovery);
     Debug("ingester:recovery", `${recovery.id}: finished, ${recovery.events} event(s)`);
 }

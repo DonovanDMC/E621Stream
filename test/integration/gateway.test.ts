@@ -1,9 +1,11 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 
+import Config from "../../src/config/Config.ts";
 import DB from "../../src/db/DB.ts";
 import Redis from "../../src/db/Redis.ts";
 import { publish, streamKey } from "../../src/gateway/events.ts";
 import { CloseCodes } from "../../src/gateway/protocol.ts";
+import { saveRecovery, type Recovery } from "../../src/gateway/recovery.ts";
 import { saveSnapshots } from "../../src/gateway/snapshots.ts";
 import { archive } from "../../src/ingester/archive.ts";
 import { closeSockets, reset, startService, stopService, TestSocket, tokenUser } from "../helpers.ts";
@@ -74,6 +76,16 @@ describe("connecting", () => {
         const socket = new TestSocket(URL);
         const ready = await socket.identify({ auth: { token }, subscriptions: ["post.*", "tag.update"] });
         expect(ready.d).toMatchObject({ user: { id: 1, name: "user_1" }, subscriptions: 2, replaying: false, recovery: null, slow_mode: null });
+    });
+
+    test("ready only has a recovery while it's running, as clients are sent it", async () => {
+        const base: Omit<Recovery, "status"> = { id: "r1", from: "2026-11-01T00:00:00.000Z", to: "2026-11-01T01:00:00.000Z", sources: ["posts"], events: 5, error: null, progress: { posts: { status: "done", events: 5, error: null } }, requested_at: "2026-11-01T02:00:00.000Z", requested_by: "an admin", started_at: "2026-11-01T02:00:00.000Z", finished_at: null };
+        const readyRecovery = async (): Promise<unknown> => ((await new TestSocket(URL).identify({ auth: { token }, subscriptions: ["*"] })).d as { recovery: unknown }).recovery;
+        await saveRecovery({ ...base, status: "running" });
+        expect(await readyRecovery()).toEqual({ done: false, from: base.from, to: base.to, sources: ["posts"] });
+        await saveRecovery({ ...base, status: "done", finished_at: "2026-11-01T03:00:00.000Z" });
+        expect(await readyRecovery()).toBeNull();
+        await Redis.send("DEL", [`${Config.redisPrefix}recovery`]);
     });
 
     test("bad subscriptions close the connection", async () => {

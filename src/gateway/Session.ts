@@ -19,7 +19,7 @@ import { itemsAfter, oldestID } from "./history.ts";
 import { isBanned } from "./management.ts";
 import { removePrivate, updatePrivate, type PrivateEvent, type PrivateMember } from "./private.ts";
 import { ClientOPCodes, CloseCodes, compareIDs, DecodeError, OPCodes, parseCursor, parseSnapshotRequest, PROTOCOL_VERSION, type ClientMessage, type Identify, type SnapshotRequest } from "./protocol.ts";
-import { getRecovery } from "./recovery.ts";
+import { getRecovery, isActive, recoveryData } from "./recovery.ts";
 import { getSlowMode } from "./slowMode.ts";
 
 import type { ServerWebSocket } from "bun";
@@ -285,7 +285,9 @@ export default class Session {
         }
 
         this.debug(`identified (subscriptions: ${subs.length}${cursor ? `, replaying from ${cursor}` : ""})`);
-        const recovery = await getRecovery().catch(() => null);
+        const stored = await getRecovery().catch(() => null);
+        // only one that's running, a replay gets a finished one's notices from the stream anyway
+        const recovery = isActive(stored) ? recoveryData(stored) : null;
         const slowMode = await getSlowMode().catch(() => null);
         if (this.is("closed")) return false;
 

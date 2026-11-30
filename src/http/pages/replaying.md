@@ -17,7 +17,7 @@ When one starts, everyone gets a `recovery` op, and another when it's done:
 {"op":"recovery","s":"1794183289776-0","t":"2026-11-14T09:00:00.000Z","d":{"notice":true,"type":"recovery","data":{"from":"2026-11-14T02:00:00.000Z","to":"2026-11-14T08:00:00.000Z","sources":["posts","comments"],"done":true,"status":"done","events":4821}}}
 ```
 
-`from`..`to` is the window being gone back over, and `sources` is which [feeds](/status) it covers. `status` is `done`, `failed` or `cancelled`, events found before a failure or cancel are still sent. If you connect while one's running, `ready.d.recovery` has it, otherwise it's the last one or `null`.
+`from`..`to` is the window being gone back over, and `sources` is which [feeds](/status) it covers. `status` is `done`, `failed` or `cancelled`, events found before a failure or cancel are still sent. If you connect while one's running, `ready.d.recovery` has it (with `done: false`), otherwise it's `null`. A replay gets a finished one's ops from the stream like anything else.
 
 Everything in between that came from the recovery has `"recovered": true`, live events keep coming as normal alongside them. Recovered events:
 

@@ -48,19 +48,12 @@ export const isRecovering = (): boolean => recoveryContext.getStore() !== undefi
 
 export const isActive = (recovery: Recovery | null): recovery is Recovery => recovery?.status === "pending" || recovery?.status === "running";
 
-export function toEvent(recovery: Recovery): RecoveryNotice {
-    return {
-        done: recovery.status === "done",
-        events: recovery.events,
-        from: recovery.from,
-        id: recovery.id,
-        notice: true,
-        sources: recovery.sources,
-        status: recovery.status,
-        time: recovery.requested_at,
-        to: recovery.to,
-        type: "recovery",
-    };
+export type RecoveryData = Pick<RecoveryNotice, "done" | "events" | "from" | "sources" | "status" | "to">;
+
+/** What clients are told about one, in ready and the recovery op. A finished one has how it went */
+export function recoveryData(recovery: Recovery): RecoveryData {
+    const done = recovery.status !== "pending" && recovery.status !== "running";
+    return { done, from: recovery.from, to: recovery.to, sources: recovery.sources, ...done ? { status: recovery.status, events: recovery.events } : {} };
 }
 
 const recoveryKey = `${Config.redisPrefix}recovery`;
