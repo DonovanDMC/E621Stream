@@ -78,7 +78,9 @@ export async function request<T>(description: string, fn: () => Promise<T>, queu
                 await Bun.sleep(delay);
                 continue;
             }
-            if (status !== null && status < 500) throw err;
+            // an error with a good status is the body not coming through, like the connection being reset partway
+            const readFailed = status !== null && status >= 200 && status < 300;
+            if (status !== null && status < 500 && !readFailed) throw err;
             await backoff(attempt, `${description}: ${status ?? String(err)}`);
         }
     }

@@ -64,3 +64,24 @@ test("a request inside another on the same queue throws instead of deadlocking",
     const { privateQueue } = await import("../../src/util/e621.ts");
     expect(await request("outer", async () => request("inner", async () => 2, privateQueue), authQueue)).toBe(2);
 });
+
+test("a response that breaks off while downloading is retried, other errors under 500 aren't", async () => {
+    const { UnexpectedResponseError } = await import("e621");
+    const { privateQueue, request } = await import("../../src/util/e621.ts");
+    const failure = (status: number): Error => new UnexpectedResponseError(new Request("https://e621.net/posts.json"), new Response(null, { status }), "ECONNRESET: The socket connection was closed unexpectedly");
+    let calls = 0;
+    expect(await request("reset", async () => {
+        if (++calls === 1) throw failure(200);
+        return "ok";
+    }, privateQueue)).toBe("ok");
+    expect(calls).toBe(2);
+
+    calls = 0;
+    const missing = request("missing", async () => {
+        calls++;
+        throw failure(404);
+    }, privateQueue);
+    expect(missing).rejects.toThrow("Unexpected 404");
+    await missing.catch(() => null);
+    expect(calls).toBe(1);
+}, 10_000);
