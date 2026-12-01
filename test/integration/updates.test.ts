@@ -78,3 +78,26 @@ describe("upload whitelists", () => {
         expect(sent[2]).toMatchObject({ data: { id: 2 }, context: { updater_id: 89, previous: { note: "pixiv" } } });
     });
 });
+
+describe("post flag updates", () => {
+    const flag = (id: number, resolved: boolean, updated: string, created = updated): object => ({ id, post_id: 1, reason: "x", creator_id: 2, is_resolved: resolved, is_deletion: false, created_at: created, updated_at: updated });
+
+    test("a change without a new updated_at is sent once", async () => {
+        let list = [flag(1, false, at(5))];
+        const flags = feed("post_flag_updates", () => list);
+        await flags.poll();
+        list = [flag(1, true, (list[0] as { updated_at: string }).updated_at)];
+        expect((await flags.poll()).published).toBe(1);
+        expect((await flags.poll()).published).toBe(0);
+        expect((await getSnapshot("post_flag", 1))?.is_resolved).toBe(true);
+    });
+
+    test("an older copy isn't sent as a change", async () => {
+        let list = [flag(1, true, at(1), at(10))];
+        const flags = feed("post_flag_updates", () => list);
+        await flags.poll();
+        list = [flag(1, false, at(5), at(10))];
+        expect((await flags.poll()).published).toBe(0);
+        expect((await getSnapshot("post_flag", 1))?.is_resolved).toBe(true);
+    });
+});

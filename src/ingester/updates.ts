@@ -100,24 +100,24 @@ async function bulkUpdateRequestContext(before: UpdateRecord | undefined, after:
 const requestFields = ["status", "antecedent_name", "consequent_name", "reason", "approver_id", "forum_topic_id"];
 
 export const UPDATES: Array<UpdateSource> = [
-    { name: "comment_updates", resource: "comment", event: "comment.update", fields: ["body", "is_hidden", "is_sticky", "warning_type", "warning_user_id"], mode: "ordered", pages: 5, intervalMS: 30_000, unknownChanges: true, search: o => e621.comments.search({ ...o, group_by: "comment", order: "updated_at_desc" }) },
+    { name: "comment_updates", resource: "comment", event: "comment.update", fields: ["body", "is_hidden", "is_sticky", "warning_type", "warning_user_id"], mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: true, search: o => e621.comments.search({ ...o, group_by: "comment", order: "updated_at_desc" }) },
     // forum posts ignore updated_at ordering, so recent ones are rescanned
     // https://github.com/e621ng/e621ng/pull/2716
-    { name: "forum_post_updates", resource: "forum_post", event: "forum_post.update", fields: ["body", "is_hidden", "warning_type", "warning_user_id"], mode: "window", pages: 1, intervalMS: 30_000, unknownChanges: false, search: o => e621.forumPosts.search(o) },
-    { name: "forum_topic_updates", resource: "forum_topic", event: "forum_topic.update", fields: ["title", "category_id", "is_hidden", "is_locked", "is_sticky"], mode: "ordered", pages: 5, intervalMS: 30_000, unknownChanges: false, search: o => e621.forumTopics.search({ ...o, order: "updated_at_desc" }) },
-    { name: "tag_alias_updates", resource: "tag_alias", event: "tag_alias.update", fields: requestFields, context: requestContext(["tag_alias_create", "tag_alias_update", "tag_alias_undo"], "alias_id"), mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: true, search: o => e621.tagAliases.search({ ...o, order: "updated_at" }) },
-    { name: "tag_implication_updates", resource: "tag_implication", event: "tag_implication.update", fields: requestFields, context: requestContext(["tag_implication_create", "tag_implication_update", "tag_implication_undo"], "implication_id"), mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: true, search: o => e621.tagImplications.search({ ...o, order: "updated_at" }) },
-    { name: "bulk_update_request_updates", resource: "bulk_update_request", event: "bulk_update_request.update", context: bulkUpdateRequestContext, fields: ["status", "title", "script", "approver_id", "forum_topic_id"], mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: true, search: o => e621.bulkUpdateRequests.search({ ...o, order: "updated_at_desc" }) },
-    { name: "post_set_updates", resource: "post_set", event: "post_set.update", context: setContext, fields: ["name", "shortname", "description", "is_public", "transfer_on_delete"], members: { field: "post_ids", added: "post_set.add_posts", removed: "post_set.remove_posts" }, mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: false, private: isPrivateSet, search: o => e621.postSets.search({ ...o, order: "updated_at" }) },
-    { name: "post_flag_updates", resource: "post_flag", event: "post_flag.update", fields: ["is_resolved"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.postFlags.search(o) },
-    { name: "takedown_updates", resource: "takedown", event: "takedown.update", fields: ["status"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.takedowns.search(o) },
-    { name: "post_replacement_updates", resource: "post_replacement", event: "post_replacement.update", fields: ["status", "approver_id", "reason", "post_id"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.postReplacements.search(o) },
-    { name: "news_update_updates", resource: "news_update", event: "news_update.update", fields: ["message"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.newsUpdates.search(o) },
+    { name: "forum_post_updates", resource: "forum_post", event: "forum_post.update", fields: ["body", "is_hidden", "warning_type", "warning_user_id"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.forumPosts.search(o) },
+    { name: "forum_topic_updates", resource: "forum_topic", event: "forum_topic.update", fields: ["title", "category_id", "is_hidden", "is_locked", "is_sticky"], mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: false, search: o => e621.forumTopics.search({ ...o, order: "updated_at_desc" }) },
+    { name: "tag_alias_updates", resource: "tag_alias", event: "tag_alias.update", fields: requestFields, context: requestContext(["tag_alias_create", "tag_alias_update", "tag_alias_undo"], "alias_id"), mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.tagAliases.search({ ...o, order: "updated_at" }) },
+    { name: "tag_implication_updates", resource: "tag_implication", event: "tag_implication.update", fields: requestFields, context: requestContext(["tag_implication_create", "tag_implication_update", "tag_implication_undo"], "implication_id"), mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.tagImplications.search({ ...o, order: "updated_at" }) },
+    { name: "bulk_update_request_updates", resource: "bulk_update_request", event: "bulk_update_request.update", context: bulkUpdateRequestContext, fields: ["status", "title", "script", "approver_id", "forum_topic_id"], mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.bulkUpdateRequests.search({ ...o, order: "updated_at_desc" }) },
+    { name: "post_set_updates", resource: "post_set", event: "post_set.update", context: setContext, fields: ["name", "shortname", "description", "is_public", "transfer_on_delete"], members: { field: "post_ids", added: "post_set.add_posts", removed: "post_set.remove_posts" }, mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: false, private: isPrivateSet, search: o => e621.postSets.search({ ...o, order: "updated_at" }) },
+    { name: "post_flag_updates", resource: "post_flag", event: "post_flag.update", fields: ["is_resolved"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.postFlags.search(o) },
+    { name: "takedown_updates", resource: "takedown", event: "takedown.update", fields: ["status"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.takedowns.search(o) },
+    { name: "post_replacement_updates", resource: "post_replacement", event: "post_replacement.update", fields: ["status", "approver_id", "reason", "post_id"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.postReplacements.search(o) },
+    { name: "news_update_updates", resource: "news_update", event: "news_update.update", fields: ["message"], mode: "window", pages: 1, intervalMS: 300_000, unknownChanges: false, search: o => e621.newsUpdates.search(o) },
     // help pages have no search, the list is every one of them
-    { name: "help_pages", resource: "help_page", event: "help_page.update", createEvent: "help_page.create", context: helpPageContext, fields: ["name", "title", "wiki_page", "related"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: () => e621.helpPages.list() },
+    { name: "help_pages", resource: "help_page", event: "help_page.update", createEvent: "help_page.create", context: helpPageContext, fields: ["name", "title", "wiki_page", "related"], mode: "window", pages: 1, intervalMS: 300_000, unknownChanges: false, search: () => e621.helpPages.list() },
     // both lists are short enough to fetch whole, so deletes are found by what's missing
-    { name: "upload_url_rules", resource: "upload_url_rule", event: "upload_url_rule.update", createEvent: "upload_url_rule.create", destroyEvent: "upload_url_rule.destroy", context: urlRuleContext, destroyContext: urlRuleDestroyContext, fields: ["label", "pattern", "replacement", "message", "handling", "enabled"], mode: "window", pages: 5, intervalMS: 120_000, unknownChanges: false, search: o => e621.uploadUrlRules.search(o) },
-    { name: "upload_whitelists", resource: "upload_whitelist", event: "upload_whitelist.update", createEvent: "upload_whitelist.create", destroyEvent: "upload_whitelist.destroy", context: whitelistContext, destroyContext: whitelistDestroyContext, fields: ["domain", "path", "note", "hidden", "allowed", "reason"], mode: "window", pages: 5, intervalMS: 120_000, unknownChanges: false, search: o => e621.uploadWhitelists.search(o) },
+    { name: "upload_url_rules", resource: "upload_url_rule", event: "upload_url_rule.update", createEvent: "upload_url_rule.create", destroyEvent: "upload_url_rule.destroy", context: urlRuleContext, destroyContext: urlRuleDestroyContext, fields: ["label", "pattern", "replacement", "message", "handling", "enabled"], mode: "window", pages: 5, intervalMS: 300_000, unknownChanges: false, search: o => e621.uploadUrlRules.search(o) },
+    { name: "upload_whitelists", resource: "upload_whitelist", event: "upload_whitelist.update", createEvent: "upload_whitelist.create", destroyEvent: "upload_whitelist.destroy", context: whitelistContext, destroyContext: whitelistDestroyContext, fields: ["domain", "path", "note", "hidden", "allowed", "reason"], mode: "window", pages: 5, intervalMS: 300_000, unknownChanges: false, search: o => e621.uploadWhitelists.search(o) },
 ];
 
 const timeOf = (item: Item): string => item.updated_at ?? new Date().toISOString();
@@ -265,14 +265,17 @@ export class UpdateFeed {
             const before = stored.get(item.id);
             const time = timeOf(item);
             if (before) {
-                if ((versionOf(resource, item as never) ?? 0) > before.version) writes.push(item);
+                const version = versionOf(resource, item as never) ?? 0;
+                // e621 sometimes changes a record without touching updated_at, like flags resolved in bulk. an older copy isn't a change
+                const isChanged = version >= before.version && changed(fields, before.data, item);
+                if (version > before.version || isChanged) writes.push(item);
                 const moved = members ? membership((before.data as Record<string, unknown>)[members.field], (item as unknown as Record<string, unknown>)[members.field]) : null;
                 if (members && moved) {
                     if (moved.added.length !== 0) await publish(members.added, time, item as never, { post_ids: moved.added });
                     if (moved.removed.length !== 0) await publish(members.removed, time, item as never, { post_ids: moved.removed });
                     published += Number(moved.added.length !== 0) + Number(moved.removed.length !== 0);
                 }
-                if (changed(fields, before.data, item)) {
+                if (isChanged) {
                     await publish(this.source.event, time, item, await this.source.context?.(before.data as UpdateRecord, item));
                     published++;
                 }

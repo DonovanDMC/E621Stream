@@ -52,24 +52,24 @@ Everything else is compared against our copy. It's only sent when one of these f
 
 | event | fields | checked |
 |---|---|---|
-| `comment.update` | `body`, `is_hidden`, `is_sticky`, `warning_type`, `warning_user_id` | by `updated_at`, every 30s |
-| `forum_post.update` | `body`, `is_hidden`, `warning_type`, `warning_user_id` | the newest 320, every 30s |
-| `forum_topic.update` | `title`, `category_id`, `is_hidden`, `is_locked`, `is_sticky` | by `updated_at`, every 30s |
-| `tag_alias.update`, `tag_implication.update` | `status`, `antecedent_name`, `consequent_name`, `reason`, `approver_id`, `forum_topic_id` | by `updated_at`, every minute |
-| `bulk_update_request.update` | `status`, `title`, `script`, `approver_id`, `forum_topic_id` | by `updated_at`, every minute |
-| `post_set.update` | `name`, `shortname`, `description`, `is_public`, `transfer_on_delete` | by `updated_at`, every minute |
-| `post_flag.update` | `is_resolved` | the newest 320, every minute |
-| `takedown.update` | `status` | the newest 320, every minute |
-| `news_update.update` | `message` | the newest 320, every 2 minutes |
-| `help_page.update` | `name`, `title`, `wiki_page`, `related` | all of them, every 2 minutes. The text is in the wiki page, so text edits are `wiki_page.update` |
-| `upload_url_rule.update` | `label`, `pattern`, `replacement`, `message`, `handling`, `enabled` | all of them, every 2 minutes |
-| `upload_whitelist.update` | `domain`, `path`, `note`, `hidden`, `allowed`, `reason` | all of them, every 2 minutes |
+| `comment.update` | `body`, `is_hidden`, `is_sticky`, `warning_type`, `warning_user_id` | by `updated_at`, every minute |
+| `forum_post.update` | `body`, `is_hidden`, `warning_type`, `warning_user_id` | the newest 320, every minute |
+| `forum_topic.update` | `title`, `category_id`, `is_hidden`, `is_locked`, `is_sticky` | by `updated_at`, every minute |
+| `tag_alias.update`, `tag_implication.update` | `status`, `antecedent_name`, `consequent_name`, `reason`, `approver_id`, `forum_topic_id` | by `updated_at`, every 2 minutes |
+| `bulk_update_request.update` | `status`, `title`, `script`, `approver_id`, `forum_topic_id` | by `updated_at`, every 2 minutes |
+| `post_set.update` | `name`, `shortname`, `description`, `is_public`, `transfer_on_delete` | by `updated_at`, every 2 minutes |
+| `post_flag.update` | `is_resolved` | the newest 320, every 2 minutes |
+| `takedown.update` | `status` | the newest 320, every 2 minutes |
+| `news_update.update` | `message` | the newest 320, every 5 minutes |
+| `help_page.update` | `name`, `title`, `wiki_page`, `related` | all of them, every 5 minutes. The text is in the wiki page, so text edits are `wiki_page.update` |
+| `upload_url_rule.update` | `label`, `pattern`, `replacement`, `message`, `handling`, `enabled` | all of them, every 5 minutes |
+| `upload_whitelist.update` | `domain`, `path`, `note`, `hidden`, `allowed`, `reason` | all of them, every 5 minutes |
 
 The "newest 320" ones can't be sorted by `updated_at`, so changes to anything older than that won't be caught. Comments, tag requests and bulk update requests we hadn't seen before are sent if they changed more than a couple seconds after being made.
 
 ## Artist URLs
 
-Artist versions list every url the artist has, inactive ones included. Each version is compared against the urls we have: one that was turned on or off is sent as `artist_url.update`, and one that's gone as `artist_url.destroy` (`{ id, artist_id }`). New urls are `artist_url.create`, from the urls feed, which can be a minute after the version.
+Artist versions list every url the artist has, inactive ones included. Each version is compared against the urls we have: one that was turned on or off is sent as `artist_url.update`, and one that's gone as `artist_url.destroy` (`{ id, artist_id }`). New urls are `artist_url.create`, from the urls feed, which can be a couple minutes after the version.
 
 ## Pool and Set Posts
 
