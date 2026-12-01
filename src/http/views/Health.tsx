@@ -64,7 +64,7 @@ export default function Health({ health }: { health: HealthData }): JSX.Element 
                             <>{num(events.stored)} events, from <Time date={events.oldest_at === null ? null : new Date(events.oldest_at)} />, last <Time date={events.last_event_at === null ? null : new Date(events.last_event_at)} /> (<a href="/admin/shards">shards</a>)</>
                         </Check>
                         <Check label="Posts" ok={null}>
-                            <>{posts.stored === null ? "not counted yet" : <>{num(posts.stored)} stored, counted <Time date={posts.counted_at === null ? null : new Date(posts.counted_at)} /></>}{posts.newest_id !== null && <>, newest <code>{posts.newest_id}</code></>}</>
+                            <>{posts.stored === null ? "not counted yet" : <>{num(posts.stored)} stored{posts.destroyed ? <> and {num(posts.destroyed)} destroyed</> : ""}, counted <Time date={posts.counted_at === null ? null : new Date(posts.counted_at)} /></>}{posts.newest_id !== null && <>, newest <code>{posts.newest_id}</code></>}</>
                         </Check>
                     </tbody>
                 </table>
@@ -125,7 +125,7 @@ function PostCountResult({ check }: { check: PostCountCheck }): JSX.Element {
                 </p>
             )}
             <IDs ids={check.missing} label="on e621 but not stored" />
-            <IDs ids={check.extra} label="stored but not on e621 (most likely destroyed)" />
+            <IDs ids={check.extra} label="stored but not on e621, marked destroyed" />
             {check.ranges.length !== 0 && (
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered data-table">

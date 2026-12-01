@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import Snapshot from "../../src/db/models/Snapshot.ts";
 import {
-    getBanSnapshotByUser, getSnapshot, getSnapshots, getTagSnapshotByName, modActionUpdater, removeSnapshots, saveSnapshot, saveSnapshots, updateSnapshot, versionOf,
+    destroySnapshot, destroySnapshots, getBanSnapshotByUser, getSnapshot, getSnapshotIDs, getSnapshots, getTagSnapshotByName, modActionUpdater, removeSnapshots, saveSnapshot, saveSnapshots, updateSnapshot, versionOf,
 } from "../../src/gateway/snapshots.ts";
 import { reset } from "../helpers.ts";
 
@@ -88,4 +89,44 @@ test("modActionUpdater finds who made a change from a recent mod action", async 
     expect(await modActionUpdater(["tag_alias_create"], "antecedent", "wolf", "2026-11-01T00:06:00Z")).toBeNull();
     // too long before the change
     expect(await modActionUpdater(["tag_alias_create"], "antecedent", "fox", "2026-11-01T01:00:00Z")).toBeNull();
+});
+
+describe("destroyed", () => {
+    test("are kept, but everything except snapshot requests treats them as gone", async () => {
+        await saveSnapshots("tag", [tag(1, "fox", "2026-11-01T00:00:00Z"), tag(2, "wolf", "2026-11-01T00:00:00Z")]);
+        const at = new Date("2026-11-02T00:00:00Z");
+        expect((await destroySnapshot("tag", 1, at))?.data.name).toBe("fox");
+        // only once
+        expect(await destroySnapshot("tag", 1)).toBeNull();
+        expect(await getSnapshot("tag", 1)).toBeNull();
+        expect([...(await getSnapshots("tag", [1, 2])).keys()]).toEqual([2]);
+        expect(await getSnapshotIDs("tag")).toEqual([2]);
+        expect(await getTagSnapshotByName("fox")).toBeNull();
+        expect(await updateSnapshot("tag", 1, { category: 1 } as never)).toBeNull();
+        const requested = await Snapshot.forRequest("tag", [1, 2]);
+        expect(requested[1]?.destroyed_at).toEqual(at);
+        expect(requested[2]?.destroyed_at).toBeNull();
+        expect(JSON.parse(JSON.stringify(requested[1]))).toMatchObject({ id: 1, destroyed_at: at.toISOString(), data: { name: "fox" } });
+    });
+
+    test("only come back with a newer version", async () => {
+        await saveSnapshot("post", post(1, 5));
+        await saveSnapshots("post", [post(2, 5)]);
+        expect(await destroySnapshots("post", [1, 2])).toBe(2);
+        // a page fetched before it was destroyed
+        await saveSnapshot("post", post(1, 5));
+        await saveSnapshots("post", [post(2, 5)]);
+        expect(await getSnapshot("post", 1)).toBeNull();
+        expect(await getSnapshot("post", 2)).toBeNull();
+        await saveSnapshot("post", post(1, 6));
+        await saveSnapshots("post", [post(2, 6)]);
+        expect(await getSnapshot("post", 1)).not.toBeNull();
+        expect(await getSnapshot("post", 2)).not.toBeNull();
+    });
+
+    test("removing is still for good", async () => {
+        await saveSnapshot("post", post(1, 5));
+        await removeSnapshots("post", [1]);
+        expect(await Snapshot.forRequest("post", [1])).toEqual({ 1: null });
+    });
 });

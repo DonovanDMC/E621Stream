@@ -110,26 +110,28 @@ export function versionOf<Type extends SnapshotResourceType>(type: Type, data: S
     return undefined;
 }
 
-export async function saveSnapshot<Type extends SnapshotResourceType>(type: Type, data: SnapshotTypeMap[Type]): Promise<Snapshot> {
-    // two feeds can save the same record at once, like comments and comment updates
-    return Snapshot.upsert({
-        resource: type,
-        id: data.id,
-        version: versionOf(type, data),
-        data: pickData(type, data),
-    });
+// a destroyed record only comes back with a newer version, a page fetched just before it was destroyed doesn't undo it
+const UNDESTROY = DB`destroyed_at = CASE WHEN EXCLUDED.version > snapshots.version THEN NULL ELSE snapshots.destroyed_at END`;
+
+export async function saveSnapshot<Type extends SnapshotResourceType>(type: Type, data: SnapshotTypeMap[Type]): Promise<void> {
+    const version = versionOf(type, data) ?? null;
+    // an upsert, two feeds can save the same record at once, like comments and comment updates
+    await DB`
+        INSERT INTO snapshots (resource, id, version, data) VALUES (${type}, ${data.id}, COALESCE(${version}::bigint, 0), ${JSON.stringify(pickData(type, data))}::text::jsonb)
+        ON CONFLICT (resource, id) DO UPDATE SET version = COALESCE(${version}::bigint, snapshots.version), data = EXCLUDED.data, ${UNDESTROY}
+    `;
 }
 
-export async function removeSnapshot(type: SnapshotResourceType, id: number): Promise<Snapshot | null> {
-    const snapshot = await Snapshot.find(type, id);
-    if (!snapshot) return null;
+/** Marks it destroyed and gives what it was, null when it wasn't stored or was already destroyed */
+export async function destroySnapshot<Type extends SnapshotResourceType>(type: Type, id: number, at = new Date()): Promise<{ data: SnapshotTypeMap[Type]; id: number } | null> {
+    const [row] = await DB<Array<{ data: SnapshotTypeMap[Type] }>>`UPDATE snapshots SET destroyed_at = ${at} WHERE resource = ${type} AND id = ${id} AND destroyed_at IS NULL RETURNING data`;
+    return row ? { id, data: row.data } : null;
+}
 
-    const deleted = await snapshot.destroy();
-    if (!deleted) {
-        console.warn(`Failed to delete snapshot ${type}:${id}`);
-    }
-
-    return snapshot;
+export async function destroySnapshots(type: SnapshotResourceType, ids: Array<number>, at = new Date()): Promise<number> {
+    if (ids.length === 0) return 0;
+    const { count } = await DB<Array<never> & { count: number }>`UPDATE snapshots SET destroyed_at = ${at} WHERE resource = ${type} AND id IN ${DB(ids)} AND destroyed_at IS NULL`;
+    return count;
 }
 
 /** Many at once, older versions don't replace newer ones that are already stored */
@@ -148,25 +150,26 @@ export async function saveSnapshots<Type extends SnapshotResourceType>(type: Typ
         SELECT ${type}, t.id, t.version, t.data::jsonb
         FROM unnest(${DB.array(rows.map(row => row.id), "INT8")}, ${DB.array(rows.map(row => row.version), "INT8")}, ${DB.array(rows.map(row => JSON.stringify(row.data)), "TEXT")}) AS t(id, version, data)
         ORDER BY t.id
-        ON CONFLICT (resource, id) DO UPDATE SET version = EXCLUDED.version, data = EXCLUDED.data
+        ON CONFLICT (resource, id) DO UPDATE SET version = EXCLUDED.version, data = EXCLUDED.data, ${UNDESTROY}
         WHERE snapshots.version <= EXCLUDED.version
     `;
 }
 
-/** Keyed by id, ones that aren't stored are left out */
+/** Keyed by id, ones that aren't stored or were destroyed are left out */
 export async function getSnapshots<Type extends SnapshotResourceType>(type: Type, ids: Array<number>): Promise<Map<number, { data: SnapshotTypeMap[Type]; version: number }>> {
-    const rows = await Snapshot.whereIn("id", ids, { resource: type });
+    const rows = await Snapshot.whereIn("id", ids, { resource: type, destroyed_at: null });
     return new Map(rows.map(row => [row.id, { data: row.data as SnapshotTypeMap[Type], version: row.version }]));
 }
 
+/** Gone for good rather than destroyed, like a set made private */
 export async function removeSnapshots(type: SnapshotResourceType, ids: Array<number>): Promise<void> {
     if (ids.length === 0) return;
     await DB`DELETE FROM snapshots WHERE resource = ${type} AND id IN ${DB(ids)}`;
 }
 
-/** The stored record with changes applied and saved back, null when it isn't stored */
+/** The stored record with changes applied and saved back, null when it isn't stored or was destroyed */
 export async function updateSnapshot<Type extends SnapshotResourceType>(type: Type, id: number, changes: Partial<SnapshotTypeMap[Type]>): Promise<SnapshotTypeMap[Type] | null> {
-    const snapshot = await Snapshot.find(type, id);
+    const snapshot = await Snapshot.findBy({ resource: type, id, destroyed_at: null });
     if (!snapshot) return null;
     const data = { ...snapshot.data, ...changes } as SnapshotTypeMap[Type];
     // something newer is already stored, like from the backfill
@@ -176,9 +179,9 @@ export async function updateSnapshot<Type extends SnapshotResourceType>(type: Ty
     return data;
 }
 
-/** Every id stored for a resource, for lists that are fetched whole */
+/** Every id stored for a resource and not destroyed, for lists that are fetched whole */
 export async function getSnapshotIDs(type: SnapshotResourceType): Promise<Array<number>> {
-    const rows = await DB<Array<{ id: string }>>`SELECT id FROM snapshots WHERE resource = ${type}`;
+    const rows = await DB<Array<{ id: string }>>`SELECT id FROM snapshots WHERE resource = ${type} AND destroyed_at IS NULL`;
     return rows.map(row => Number(row.id));
 }
 
@@ -220,6 +223,6 @@ export async function getReplacementSnapshots(postID: number): Promise<Array<Sna
 }
 
 export async function getSnapshot<Type extends SnapshotResourceType>(type: Type, id: number): Promise<SnapshotTypeMap[Type] | null> {
-    const snapshot = await Snapshot.find(type, id);
+    const snapshot = await Snapshot.findBy({ resource: type, id, destroyed_at: null });
     return snapshot ? snapshot.data as SnapshotTypeMap[Type] : null;
 }

@@ -65,6 +65,14 @@ test("stored posts past e621's newest are counted as extra", async () => {
     expect(done.ranges).toEqual([{ from: 11, to: Number.MAX_SAFE_INTEGER, e621: 0, stored: 2 }]);
 });
 
+test("extra posts are marked destroyed, so the next check matches", async () => {
+    await store(1, 10);
+    await runPostCountCheck((await requestPostCountCheck("someone"))!, fakeE621(ids(1, 10).filter(id => id !== 4)));
+    expect(await getPostCountCheck()).toMatchObject({ e621: 9, stored: 10, extra: [4] });
+    await runPostCountCheck((await requestPostCountCheck("someone"))!, fakeE621(ids(1, 10).filter(id => id !== 4)));
+    expect(await getPostCountCheck()).toMatchObject({ e621: 9, stored: 9, extra: [], ranges: [] });
+});
+
 test("capped counts are split until they aren't", async () => {
     await store(1, 1000);
     const e621 = fakeE621(ids(1, 1000), 300);

@@ -23,6 +23,9 @@ export default function DatabaseStats({ stats }: { stats: Stats }): JSX.Element 
     const resources = Object.entries(stats.snapshots?.resources ?? {}).toSorted(([, a], [, b]) => b.bytes - a.bytes);
     const totalBytes = resources.reduce((total, [, r]) => total + r.bytes, 0);
     const totalRows = resources.reduce((total, [, r]) => total + r.stored, 0);
+    const totalDestroyed = resources.reduce((total, [, r]) => total + (r.destroyed ?? 0), 0);
+    // the data has destroyed ones in it too
+    const average = (data: number, rows: number): string => rows === 0 ? "" : bytes(Math.round(data / rows));
     return (
         <Main title="Database">
             <h1 class="h3">Database</h1>
@@ -30,16 +33,17 @@ export default function DatabaseStats({ stats }: { stats: Stats }): JSX.Element 
 
             <h2 class="h4 mt-4">Snapshots</h2>
             <p class="text-body-secondary">
-                The stored data for each resource, before the row and index overhead in the tables below.
+                The stored data for each resource, before the row and index overhead in the tables below. Destroyed records keep their last copy.
                 {stats.snapshots ? <> Counted <Time date={new Date(stats.snapshots.computed_at)} /> by the ingester, it's done every 5 minutes.</> : " The ingester hasn't counted them yet."}
             </p>
-            <Table head={["Resource", "Stored", "Data", "Average", "Share", "Highest id"]}>
+            <Table head={["Resource", "Stored", "Destroyed", "Data", "Average", "Share", "Highest id"]}>
                 <>{resources.map(([resource, r]) => (
                     <tr>
                         <td><code safe>{resource}</code></td>
                         <td>{num(r.stored)}</td>
+                        <td>{num(r.destroyed ?? 0)}</td>
                         <td>{bytes(r.bytes)}</td>
-                        <td>{r.stored === 0 ? "" : bytes(Math.round(r.bytes / r.stored))}</td>
+                        <td>{average(r.bytes, r.stored + (r.destroyed ?? 0))}</td>
                         <td>{totalBytes === 0 ? "" : `${(r.bytes / totalBytes * 100).toFixed(1)}%`}</td>
                         <td>{num(r.max_id)}</td>
                     </tr>
@@ -48,8 +52,9 @@ export default function DatabaseStats({ stats }: { stats: Stats }): JSX.Element 
                 <tr class="fw-semibold">
                     <td>total</td>
                     <td>{num(totalRows)}</td>
+                    <td>{num(totalDestroyed)}</td>
                     <td>{bytes(totalBytes)}</td>
-                    <td>{totalRows === 0 ? "" : bytes(Math.round(totalBytes / totalRows))}</td>
+                    <td>{average(totalBytes, totalRows + totalDestroyed)}</td>
                     <td></td>
                     <td></td>
                 </tr>

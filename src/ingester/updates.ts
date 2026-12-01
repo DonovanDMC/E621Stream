@@ -3,7 +3,7 @@ import Debug from "@yiffy/debug";
 import Config from "../config/Config.ts";
 import Redis from "../db/Redis.ts";
 import { publish, type EventContext, type EventType, type EventTypeDataMap } from "../gateway/events.ts";
-import { getSnapshotIDs, getSnapshots, modActionUpdater, removeSnapshots, saveSnapshots, versionOf, type SnapshotResourceType } from "../gateway/snapshots.ts";
+import { destroySnapshots, getSnapshotIDs, getSnapshots, modActionUpdater, removeSnapshots, saveSnapshots, versionOf, type SnapshotResourceType } from "../gateway/snapshots.ts";
 import { e621, request } from "../util/e621.ts";
 
 import type { PollResult } from "./feedLog.ts";
@@ -247,7 +247,7 @@ export class UpdateFeed {
             const before = stored.get(id)?.data as UpdateRecord;
             await publish(destroyEvent, now, { id }, { ...await this.source.destroyContext?.(before), previous: before as unknown as Record<string, unknown> });
         }
-        await removeSnapshots(resource, gone);
+        await destroySnapshots(resource, gone);
         return gone.length;
     }
 

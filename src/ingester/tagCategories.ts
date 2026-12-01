@@ -34,7 +34,7 @@ async function storedCategories(names: Array<string>): Promise<Map<string, numbe
     // uses the snapshots_tag_name index
     const rows = await DB<Array<{ category: string; name: string }>>`
         SELECT data->>'name' AS name, data->>'category' AS category FROM snapshots
-        WHERE resource = 'tag' AND data->>'name' = ANY(${DB.array(names, "TEXT")})
+        WHERE resource = 'tag' AND data->>'name' = ANY(${DB.array(names, "TEXT")}) AND destroyed_at IS NULL
     `;
     return new Map(rows.map(row => [row.name, Number(row.category)]));
 }

@@ -3,6 +3,7 @@ import Debug from "@yiffy/debug";
 import Config from "../config/Config.ts";
 import DB from "../db/DB.ts";
 import Redis from "../db/Redis.ts";
+import { destroySnapshots } from "../gateway/snapshots.ts";
 import { backfillQueue, e621, request } from "../util/e621.ts";
 
 // the most e621 will count in one go
@@ -27,7 +28,7 @@ export interface PostCountCheck {
     checked_to: number;
     e621: number;
     error: string | null;
-    /** Stored, but not on e621. Destroyed posts are kept, so these usually are */
+    /** Stored, but not on e621. They're marked destroyed when they're found */
     extra: Array<number>;
     finished_at: string | null;
     id: string;
@@ -92,12 +93,12 @@ export async function cancelPostCountCheck(): Promise<boolean> {
 class Cancelled extends Error {}
 
 async function storedIn(from: number, to: number): Promise<number> {
-    const [row] = await DB<Array<{ count: string }>>`SELECT count(*) AS count FROM snapshots WHERE resource = 'post' AND id BETWEEN ${from} AND ${to}`;
+    const [row] = await DB<Array<{ count: string }>>`SELECT count(*) AS count FROM snapshots WHERE resource = 'post' AND id BETWEEN ${from} AND ${to} AND destroyed_at IS NULL`;
     return Number(row!.count);
 }
 
 async function storedIDs(from: number, to: number): Promise<Array<number>> {
-    const rows = await DB<Array<{ id: string }>>`SELECT id FROM snapshots WHERE resource = 'post' AND id BETWEEN ${from} AND ${to}`;
+    const rows = await DB<Array<{ id: string }>>`SELECT id FROM snapshots WHERE resource = 'post' AND id BETWEEN ${from} AND ${to} AND destroyed_at IS NULL`;
     return rows.map(row => Number(row.id));
 }
 
@@ -136,8 +137,11 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
     const narrow = async (from: number, to: number, onE621: number, stored: number): Promise<void> => {
         if (onE621 <= LIST_LIMIT) {
             const theirs = await ask(async () => source.ids(`status:any id:${from}..${to}`, LIST_LIMIT)), ours = await storedIDs(from, to);
+            const extra = ours.filter(id => !theirs.includes(id));
             check.missing.push(...theirs.filter(id => !ours.includes(id)));
-            check.extra.push(...ours.filter(id => !theirs.includes(id)));
+            check.extra.push(...extra);
+            // status:any has deleted posts too, so ones it doesn't have were destroyed. unless the listing and the count disagree
+            if (theirs.length === onE621) await destroySnapshots("post", extra);
             check.ranges.push({ from, to, e621: onE621, stored });
             return;
         }

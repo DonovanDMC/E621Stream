@@ -20,7 +20,7 @@ const health = (fields: Partial<HealthData>): HealthData => ({
     recovery: null,
     open_status: 0,
     events: { stored: 10, oldest_at: null, last_event_at: null },
-    posts: { stored: 998, counted_at: null, newest_id: 1000 },
+    posts: { stored: 998, destroyed: 3, counted_at: null, newest_id: 1000 },
     post_count: null,
     ...fields,
 });

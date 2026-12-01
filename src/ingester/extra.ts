@@ -1,7 +1,7 @@
 import Config from "../config/Config.ts";
 import PostVersionIndex from "../db/models/PostVersionIndex.ts";
 import Redis from "../db/Redis.ts";
-import { getArtistURLSnapshots, getBanSnapshotByUser, getHelpPageSnapshotByName, getSnapshot, saveSnapshot, getTagSnapshotByName, removeSnapshot, updateSnapshot, type SnapshotResourceType, type SnapshotTypeMap } from "../gateway/snapshots.ts";
+import { destroySnapshot, getArtistURLSnapshots, getBanSnapshotByUser, getHelpPageSnapshotByName, getSnapshot, saveSnapshot, getTagSnapshotByName, updateSnapshot, type SnapshotResourceType, type SnapshotTypeMap } from "../gateway/snapshots.ts";
 import { e621, request } from "../util/e621.ts";
 
 import type { EventContext, EventType, EventTypeDataMap } from "../gateway/events.ts";
@@ -52,7 +52,7 @@ async function artistURLChanges(item: E621.ArtistVersion, context: EventContext)
         const active = listed.get(url.url);
         listed.delete(url.url);
         if (active === undefined) {
-            await removeSnapshot("artist_url", url.id);
+            await destroySnapshot("artist_url", url.id);
             extras.push(...one("artist_url.destroy", { id: url.id, artist_id: url.artist_id }, { ...context, ...previous(url) }));
         } else if (active !== url.is_active) {
             extras.push(...one("artist_url.update", await updateSnapshot("artist_url", url.id, { is_active: active, updated_at: item.updated_at }), context));
@@ -124,12 +124,12 @@ function hidden<R extends SnapshotResourceType>(type: IDOnlyEvent, resource: R, 
     };
 }
 
-// the record is gone, so is the stored one
+// the record is gone, the stored one is marked destroyed
 function removed(type: IDOnlyEvent, resource: SnapshotResourceType, key: string): Handler {
-    return async (values) => {
+    return async (values, at) => {
         const id = idOf(values, key);
         if (id === null) return [];
-        const gone = await removeSnapshot(resource, id);
+        const gone = await destroySnapshot(resource, id, new Date(at));
         return one(type, { id }, previous(gone?.data));
     };
 }
@@ -161,7 +161,7 @@ async function tagDestroyed(values: Values): Promise<Array<Extra>> {
     if (typeof values.name !== "string") return [];
     const tag = await getTagSnapshotByName(values.name);
     if (!tag) return [];
-    await removeSnapshot("tag", tag.id);
+    await destroySnapshot("tag", tag.id);
     return one("tag.destroy", { id: tag.id }, previous(tag));
 }
 
@@ -170,7 +170,7 @@ async function helpPageDeleted(values: Values): Promise<Array<Extra>> {
     if (typeof values.name !== "string") return [];
     const page = await getHelpPageSnapshotByName(values.name);
     if (!page) return [];
-    await removeSnapshot("help_page", page.id);
+    await destroySnapshot("help_page", page.id);
     return one("help_page.destroy", { id: page.id }, previous(page));
 }
 
@@ -180,7 +180,7 @@ async function unbanned(values: Values): Promise<Array<Extra>> {
     if (userID === null) return [];
     const ban = await getBanSnapshotByUser(userID);
     if (!ban) return [];
-    await removeSnapshot("ban", ban.id);
+    await destroySnapshot("ban", ban.id);
     return one("ban.destroy", { id: ban.id }, previous(ban));
 }
 
@@ -202,36 +202,41 @@ function postVersion(type: "post_version.hide" | "post_version.unhide"): Handler
     };
 }
 
+/** Mod actions that destroy a record, which is in values under key */
+export const DESTROYING_ACTIONS = [
+    { action: "comment_delete", type: "comment.destroy", resource: "comment", key: "comment_id" },
+    { action: "forum_topic_delete", type: "forum_topic.destroy", resource: "forum_topic", key: "forum_topic_id" },
+    { action: "forum_post_delete", type: "forum_post.destroy", resource: "forum_post", key: "forum_post_id" },
+    { action: "artist_delete", type: "artist.destroy", resource: "artist", key: "artist_id" },
+    { action: "avoid_posting_destroy", type: "avoid_posting.destroy", resource: "avoid_posting", key: "id" },
+    { action: "pool_delete", type: "pool.destroy", resource: "pool", key: "pool_id" },
+    { action: "set_delete", type: "post_set.destroy", resource: "post_set", key: "set_id" },
+    { action: "takedown_delete", type: "takedown.destroy", resource: "takedown", key: "takedown_id" },
+    { action: "user_feedback_destroy", type: "user_feedback.destroy", resource: "user_feedback", key: "record_id" },
+    { action: "wiki_page_delete", type: "wiki_page.destroy", resource: "wiki_page", key: "wiki_page_id" },
+] as const satisfies Array<{ action: E621.ModAction["action"]; key: string; resource: SnapshotResourceType; type: IDOnlyEvent }>;
+
 const MOD_ACTIONS: Partial<Record<E621.ModAction["action"], Handler>> = {
+    ...Object.fromEntries(DESTROYING_ACTIONS.map(({ action, key, resource, type }) => [action, removed(type, resource, key)])),
     comment_hide: hidden("comment.hide", "comment", "comment_id", { is_hidden: true }),
     comment_unhide: changed("comment.unhide", "comment", "comment_id", () => ({ is_hidden: false })),
-    comment_delete: removed("comment.destroy", "comment", "comment_id"),
     forum_topic_hide: hidden("forum_topic.hide", "forum_topic", "forum_topic_id", { is_hidden: true }),
     forum_topic_unhide: changed("forum_topic.unhide", "forum_topic", "forum_topic_id", () => ({ is_hidden: false })),
-    forum_topic_delete: removed("forum_topic.destroy", "forum_topic", "forum_topic_id"),
     forum_post_hide: hidden("forum_post.hide", "forum_post", "forum_post_id", { is_hidden: true }),
     forum_post_unhide: changed("forum_post.unhide", "forum_post", "forum_post_id", () => ({ is_hidden: false })),
-    forum_post_delete: removed("forum_post.destroy", "forum_post", "forum_post_id"),
     post_version_hide: postVersion("post_version.hide"),
     post_version_unhide: postVersion("post_version.unhide"),
     tag_destroy: tagDestroyed,
     help_delete: helpPageDeleted,
-    artist_delete: removed("artist.destroy", "artist", "artist_id"),
     avoid_posting_delete: hidden("avoid_posting.delete", "avoid_posting", "id", { is_active: false }),
     avoid_posting_undelete: changed("avoid_posting.undelete", "avoid_posting", "id", () => ({ is_active: true })),
-    avoid_posting_destroy: removed("avoid_posting.destroy", "avoid_posting", "id"),
     user_unban: unbanned,
-    pool_delete: removed("pool.destroy", "pool", "pool_id"),
-    set_delete: removed("post_set.destroy", "post_set", "set_id"),
-    takedown_delete: removed("takedown.destroy", "takedown", "takedown_id"),
     user_feedback_delete: hidden("user_feedback.delete", "user_feedback", "record_id", { is_deleted: true }),
     user_feedback_undelete: changed("user_feedback.undelete", "user_feedback", "record_id", () => ({ is_deleted: false })),
-    user_feedback_destroy: removed("user_feedback.destroy", "user_feedback", "record_id"),
     user_feedback_update: changed("user_feedback.update", "user_feedback", "record_id", values => ({
         ...typeof values.reason === "string" ? { body: values.reason } : {},
         ...typeof values.type === "string" ? { category: values.type as E621.UserFeedbackCategory } : {},
     })),
-    wiki_page_delete: removed("wiki_page.destroy", "wiki_page", "wiki_page_id"),
     // deleted users are renamed, not removed
     user_delete: userRefetched("user.destroy"),
     admin_user_delete: userRefetched("user.destroy"),

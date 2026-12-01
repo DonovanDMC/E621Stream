@@ -31,7 +31,7 @@ export interface HealthData {
     latency: Latency | null;
     open_status: number;
     post_count: PostCountCheck | null;
-    posts: { counted_at: string | null; newest_id: number | null; stored: number | null };
+    posts: { counted_at: string | null; destroyed: number | null; newest_id: number | null; stored: number | null };
     recovery: Recovery | null;
     routes: Record<string, RouteState>;
     services: { postgres: CheckResult; redis: CheckResult };
@@ -73,7 +73,7 @@ export async function getHealth(now = Date.now()): Promise<HealthData> {
         recovery: isActive(recovery) ? recovery : null,
         open_status: open,
         events: { stored, oldest_at: oldest === null ? null : new Date(splitID(oldest)[0]).toISOString(), last_event_at: last },
-        posts: { stored: counts?.resources.post?.stored ?? null, counted_at: counts?.computed_at ?? null, newest_id: newest === null ? null : Number(newest) },
+        posts: { stored: counts?.resources.post?.stored ?? null, destroyed: counts?.resources.post?.destroyed ?? null, counted_at: counts?.computed_at ?? null, newest_id: newest === null ? null : Number(newest) },
         post_count: postCount,
     };
 }

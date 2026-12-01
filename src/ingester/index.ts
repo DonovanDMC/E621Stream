@@ -14,6 +14,7 @@ import { startArchive } from "./archive.ts";
 import { startBackfill } from "./backfill.ts";
 import { feedScale, isPaused, startControlWatch } from "./control.ts";
 import { startDataCounts } from "./data.ts";
+import { startDestroyedBackfill } from "./destroyedBackfill.ts";
 import { feedFailed, feedSucceeded, importFeedLog, type PollResult } from "./feedLog.ts";
 import { Feed, FEEDS } from "./feeds.ts";
 import { loadFeedHealth, saveFeedHealth, type FeedHealth } from "./health.ts";
@@ -107,6 +108,7 @@ for (const feed of running) run(feed, health[feed.source.name] ?? {});
 
 startRecoveryWatch();
 startPostCountWatch();
+startDestroyedBackfill();
 await startLatencyWatch();
 if (IngesterConfig.backfillEnabled) startBackfill();
 startDataCounts();

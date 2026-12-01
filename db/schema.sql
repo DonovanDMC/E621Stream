@@ -266,7 +266,8 @@ CREATE TABLE public.snapshots (
     id bigint NOT NULL,
     resource text NOT NULL,
     version bigint NOT NULL,
-    data jsonb NOT NULL
+    data jsonb NOT NULL,
+    destroyed_at timestamp with time zone
 );
 
 
@@ -607,4 +608,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261113140008'),
     ('20261126205135'),
     ('20261128224532'),
-    ('20261130034145');
+    ('20261130034145'),
+    ('20261201140000');

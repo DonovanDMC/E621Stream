@@ -1,4 +1,4 @@
-import { getReplacementSnapshots, removeSnapshot, saveSnapshot } from "../gateway/snapshots.ts";
+import { destroySnapshot, getReplacementSnapshots, saveSnapshot } from "../gateway/snapshots.ts";
 import { e621, request } from "../util/e621.ts";
 
 import { previous, type Extra } from "./extra.ts";
@@ -10,8 +10,9 @@ const CREATION_SLACK_MS = 2000;
 
 // an expunged post is gone from every search, so the post event is the only sign of it
 async function expunged(event: E621.PostEvent): Promise<Array<Extra>> {
-    const gone = await removeSnapshot("post", event.post_id);
-    for (const replacement of await getReplacementSnapshots(event.post_id)) await removeSnapshot("post_replacement", replacement.id);
+    const at = new Date(event.created_at);
+    const gone = await destroySnapshot("post", event.post_id, at);
+    for (const replacement of await getReplacementSnapshots(event.post_id)) await destroySnapshot("post_replacement", replacement.id, at);
     const context = { ...event.creator_id === null ? {} : { updater_id: event.creator_id }, ...previous(gone?.data) };
     return [{ type: "post.destroy", data: { id: event.post_id }, context }];
 }
@@ -35,7 +36,7 @@ async function replacementChanged(event: E621.PostEvent): Promise<Array<Extra>> 
     // stored ones the post doesn't have anymore were deleted
     const present = replacements.map(replacement => replacement.id);
     for (const snapshot of stored.filter(s => !present.includes(s.id))) {
-        await removeSnapshot("post_replacement", snapshot.id);
+        await destroySnapshot("post_replacement", snapshot.id);
         extras.push({ type: "post_replacement.destroy", data: { id: snapshot.id }, context: { ...context, ...previous(snapshot.data) } });
     }
     return extras;
