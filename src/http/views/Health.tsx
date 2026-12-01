@@ -108,9 +108,9 @@ function IDs({ ids, label }: { ids: Array<number>; label: string }): JSX.Element
 }
 
 function PostCountResult({ check }: { check: PostCountCheck }): JSX.Element {
-    const unlisted = check.unlisted?.length ?? 0;
+    const unlisted = check.unlisted?.length ?? 0, known = check.known?.length ?? 0;
     // what e621 counts but won't list can't be stored
-    const difference = check.e621 - unlisted - check.stored;
+    const difference = check.e621 - unlisted - known - check.stored;
     const fraction = check.max_id ? Math.min(1, check.checked_to / check.max_id) : 0;
     return (
         <>
@@ -124,14 +124,14 @@ function PostCountResult({ check }: { check: PostCountCheck }): JSX.Element {
                     {check.status === "running" && <>Counted up to post {num(check.checked_to)} of {num(check.max_id)} ({(fraction * 100).toFixed(1)}%). </>}
                     e621 has <strong>{num(check.e621)}</strong> posts{check.status === "done" ? "" : " so far"}, we have <strong>{num(check.stored)}</strong>
                     {difference === 0 ? <span class="text-success">, they match.</span> : <span class="text-danger">, {num(Math.abs(difference))} {difference > 0 ? "missing" : "extra"}.</span>}
-                    {unlisted !== 0 && <> {num(unlisted)} of e621's aren't in its search, those are expunged posts its counts still have.</>}
+                    {unlisted + known !== 0 && <> {num(unlisted + known)} of e621's aren't in its search, those are expunged posts its counts still have ({num(known)} already known, {num(unlisted)} new).</>}
                 </p>
             )}
             <IDs ids={check.missing} label="on e621 but not stored" />
             <IDs ids={check.extra} label="stored but not on e621, marked destroyed" />
             {check.unlisted && check.unlisted.length !== 0 && (
                 <details class="mb-2">
-                    <summary>{num(check.unlisted.length)} counted by e621 but not in its search</summary>
+                    <summary>{num(check.unlisted.length)} new ones counted by e621 but not in its search, add them to <code>src/ingester/phantomPosts.ts</code></summary>
                     <textarea class="form-control form-control-sm font-monospace mt-1" rows="4" readonly safe>{check.unlisted.join("\n")}</textarea>
                 </details>
             )}

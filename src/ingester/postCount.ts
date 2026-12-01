@@ -6,6 +6,8 @@ import Redis from "../db/Redis.ts";
 import { destroySnapshots } from "../gateway/snapshots.ts";
 import { backfillQueue, e621, request } from "../util/e621.ts";
 
+import { PHANTOM_POSTS } from "./phantomPosts.ts";
+
 // the most e621 will count in one go
 const RANGE = 240_000;
 // a range with this few posts is listed outright, to find the exact ids
@@ -34,6 +36,8 @@ export interface PostCountCheck {
     extra: Array<number>;
     finished_at: string | null;
     id: string;
+    /** Phantom posts from the known list that it came across, they aren't looked for again. Missing from checks made before this was tracked */
+    known?: Array<number>;
     /** The highest post id when it started, newer ones aren't counted */
     max_id: number | null;
     /** On e621, but not stored */
@@ -46,7 +50,7 @@ export interface PostCountCheck {
     started_at: string | null;
     status: PostCountStatus;
     stored: number;
-    /** Counted by e621 but not in its search. Its counts still have some expunged posts in them. Missing from checks made before this was tracked */
+    /** Counted by e621 but not in its search, and not already known. Its counts still have some expunged posts in them. Missing from checks made before this was tracked */
     unlisted?: Array<number>;
 }
 
@@ -83,6 +87,7 @@ export async function requestPostCountCheck(by: string): Promise<PostCountCheck 
         missing: [],
         extra: [],
         unlisted: [],
+        known: [],
     };
     await save(check);
     return check;
@@ -118,7 +123,7 @@ const e621Source: PostSource = {
     ids: async (tags, limit) => (await request(`posts ${tags}`, async () => e621.posts.search({ tags, limit }), backfillQueue)).map(post => post.id),
 };
 
-export async function runPostCountCheck(check: PostCountCheck, source = e621Source): Promise<void> {
+export async function runPostCountCheck(check: PostCountCheck, source = e621Source, phantoms: ReadonlyArray<number> = PHANTOM_POSTS): Promise<void> {
     // checked between requests, so a cancel doesn't wait for the whole thing, and before saving so it isn't undone
     const cancelled = async (): Promise<void> => {
         if ((await getPostCountCheck())?.status === "cancelled") throw new Cancelled();
@@ -139,22 +144,32 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
         const middle = Math.floor((from + to) / 2);
         return await count(from, middle) + await count(middle + 1, to);
     };
+    const known = (from: number, to: number): Array<number> => phantoms.filter(id => id >= from && id <= to);
+    // matching, or off by just the known phantoms in it, so there's nothing to look for
+    const settled = (from: number, to: number, onE621: number, stored: number): boolean => {
+        const phantom = known(from, to);
+        if (onE621 - stored !== phantom.length) return false;
+        (check.known ??= []).push(...phantom);
+        return true;
+    };
     // ids search skips are either gone for good or still counted, the ones still counted are found by counting them
     const findUnlisted = async (from: number, to: number, listed: Array<number>, expected: number): Promise<void> => {
-        const unlisted = check.unlisted ??= [];
+        const found = (id: number): void => {
+            (phantoms.includes(id) ? check.known ??= [] : check.unlisted ??= []).push(id);
+        };
         const skipped: Array<number> = [];
         for (let id = from; id <= to; id++) if (!listed.includes(id)) skipped.push(id);
         if (skipped.length <= expected) {
-            unlisted.push(...skipped);
+            for (const id of skipped) found(id);
             return;
         }
         if (skipped.length <= PROBE_LIMIT) {
-            let found = 0;
+            let left = expected;
             for (const id of skipped) {
-                if (found === expected) break;
+                if (left === 0) break;
                 if (await count(id, id) !== 0) {
-                    unlisted.push(id);
-                    found++;
+                    found(id);
+                    left--;
                 }
             }
             return;
@@ -180,7 +195,7 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
         const middle = Math.floor((from + to) / 2);
         for (const [a, b] of [[from, middle], [middle + 1, to]] as const) {
             const [theirs, ours] = [await count(a, b), await storedIn(a, b)];
-            if (theirs !== ours) await narrow(a, b, theirs, ours);
+            if (!settled(a, b, theirs, ours)) await narrow(a, b, theirs, ours);
         }
     };
 
@@ -195,7 +210,7 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
         while (check.checked_to < maxID) {
             const from = check.checked_to + 1, to = Math.min(check.checked_to + RANGE, maxID);
             const [theirs, ours] = [await count(from, to), await storedIn(from, to)];
-            if (theirs !== ours) {
+            if (!settled(from, to, theirs, ours)) {
                 if (check.ranges.length < MAX_NARROWED) await narrow(from, to, theirs, ours);
                 else check.ranges.push({ from, to, e621: theirs, stored: ours });
             }
@@ -204,10 +219,9 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
             check.checked_to = to;
             await persist();
         }
-        // anything past the newest id e621 had is ours alone
+        // uploaded while it ran, listed but not compared, e621 wasn't counted that far
         const past = await storedIn(maxID + 1, Number.MAX_SAFE_INTEGER);
         if (past !== 0) {
-            check.stored += past;
             check.ranges.push({ from: maxID + 1, to: Number.MAX_SAFE_INTEGER, e621: 0, stored: past });
         }
         check.status = "done";

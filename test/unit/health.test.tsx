@@ -54,3 +54,10 @@ test("posts e621 counts but won't list don't count as missing", async () => {
     expect(html).toContain("1 of e621's aren't in its search");
     expect(html).toMatch(/<textarea[^>]*>70912<\/textarea>/);
 });
+
+test("known phantoms count toward matching, and only new ones are listed to copy", async () => {
+    const html = await <Health health={health({ post_count: check({ e621: 1000, stored: 997, known: [1, 2], unlisted: [3], missing: [], ranges: [] }) })} />;
+    expect(html).toContain("they match");
+    expect(html).toContain("2 already known, 1 new");
+    expect(html).toMatch(/<textarea[^>]*>3<\/textarea>/);
+});
