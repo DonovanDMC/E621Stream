@@ -1,0 +1,4 @@
+// table-danger comes out pink on the dark theme
+.shard-expired > td {
+    --bs-table-bg: rgba(var(--bs-danger-rgb), 0.35);
+}

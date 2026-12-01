@@ -17,7 +17,7 @@ export function ExpireButton({ expired, returnTo }: { expired: number; returnTo:
 export default function Shards({ next, shards }: { next: Date; shards: Array<Shard> }): JSX.Element {
     const expired = shards.filter(shard => shard.expired);
     return (
-        <Main title="Shards">
+        <Main title="Shards" styles={["pages/shards"]}>
             <h1 class="h3">Shards ({shards.length})</h1>
             <p class="text-body-secondary">
                 Each hour of events is its own table, kept for replays.
@@ -42,7 +42,7 @@ export default function Shards({ next, shards }: { next: Date; shards: Array<Sha
                         </thead>
                         <tbody>
                             {shards.map(shard => (
-                                <tr class={shard.expired ? "table-danger" : undefined}>
+                                <tr class={shard.expired ? "shard-expired" : undefined}>
                                     <td><code safe>{shard.name}</code></td>
                                     <td class="text-nowrap"><Time date={new Date(shard.hour)} /></td>
                                     <td class="text-nowrap"><Time date={new Date(shard.hour + HOUR_MS)} /></td>

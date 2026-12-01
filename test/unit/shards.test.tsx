@@ -13,8 +13,8 @@ test("expired shards are shown in red, with how many the button would drop", asy
             ]}
         />
     );
-    expect(html.match(/<tr class="table-danger">/g)).toHaveLength(1);
-    expect(html).toMatch(/<tr class="table-danger">\s*<td><code>events_2026112716<\/code>/);
+    expect(html.match(/<tr class="shard-expired">/g)).toHaveLength(1);
+    expect(html).toMatch(/<tr class="shard-expired">\s*<td><code>events_2026112716<\/code>/);
     expect(html).toContain("Expire Now (1)");
     expect(html).toContain("2026-12-02 06:00 UTC");
     expect(html).toContain("3,000 events");
@@ -24,5 +24,5 @@ test("the button is off with nothing to expire", async () => {
     const html = await <Shards next={new Date()} shards={[{ bytes: 1, expired: false, hour: 0, name: "events_1970010100", rows: 1 }]} />;
     expect(html).toContain("Expire Now (0)");
     expect(html).toMatch(/<button[^>]*disabled/);
-    expect(html).not.toContain("table-danger");
+    expect(html).not.toContain("shard-expired");
 });
