@@ -73,6 +73,28 @@ test("extra posts are marked destroyed, so the next check matches", async () => 
     expect(await getPostCountCheck()).toMatchObject({ e621: 9, stored: 9, extra: [], ranges: [] });
 });
 
+test("posts e621 counts but doesn't list are left out of the difference", async () => {
+    await store(1, 10, [4]);
+    const listed = fakeE621(ids(1, 10).filter(id => id !== 4)), counted = fakeE621(ids(1, 10));
+    // counts 4, like an expunged post e621 still counts
+    await runPostCountCheck((await requestPostCountCheck("someone"))!, { ids: async (tags, limit) => listed.ids(tags, limit), count: async tags => counted.count(tags) });
+    expect(await getPostCountCheck()).toMatchObject({ e621: 10, stored: 9, missing: [], extra: [], unlisted: [4] });
+});
+
+test("unlisted posts are found among the ids search skips, by counting them", async () => {
+    // 3 is gone for good, 5 and 900 are still counted, the rest of 1..1000 doesn't exist
+    const real = [1, 2, 4, 6, 7, 8];
+    await DB`INSERT INTO snapshots (resource, id, version, data) SELECT 'post', n, 1, '{}' FROM unnest(${real}::bigint[]) AS n`;
+    const listed = fakeE621(real), counted = fakeE621([...real, 5, 900]);
+    await runPostCountCheck((await requestPostCountCheck("someone"))!, {
+        ids: async (tags, limit) => tags === "status:any" ? [1000] : listed.ids(tags, limit),
+        count: async tags => counted.count(tags),
+    });
+    const done = (await getPostCountCheck())!;
+    expect(done.unlisted?.toSorted((a, b) => a - b)).toEqual([5, 900]);
+    expect(done).toMatchObject({ missing: [], extra: [] });
+});
+
 test("capped counts are split until they aren't", async () => {
     await store(1, 1000);
     const e621 = fakeE621(ids(1, 1000), 300);

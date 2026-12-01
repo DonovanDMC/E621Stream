@@ -47,3 +47,10 @@ test("a running check can be cancelled instead", async () => {
     expect(html).not.toContain("Verify Post Count");
     expect(html).toContain("50.0%");
 });
+
+test("posts e621 counts but won't list don't count as missing", async () => {
+    const html = await <Health health={health({ post_count: check({ e621: 1000, stored: 999, unlisted: [70912], missing: [], ranges: [] }) })} />;
+    expect(html).toContain("they match");
+    expect(html).toContain("1 of e621's aren't in its search");
+    expect(html).toMatch(/<textarea[^>]*>70912<\/textarea>/);
+});

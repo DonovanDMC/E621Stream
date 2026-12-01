@@ -11,7 +11,9 @@ const RANGE = 240_000;
 // a range with this few posts is listed outright, to find the exact ids
 const LIST_LIMIT = 320;
 // past this many, the rest are only counted and not narrowed down, it's a lot of requests each
-const MAX_NARROWED = 50;
+const MAX_NARROWED = 500;
+// a listed range with this few ids missing from it has each counted on its own, more and it's split
+const PROBE_LIMIT = 16;
 const CHECK_MS = 5000;
 
 export type PostCountStatus = "pending" | "running" | "done" | "failed" | "cancelled";
@@ -44,6 +46,8 @@ export interface PostCountCheck {
     started_at: string | null;
     status: PostCountStatus;
     stored: number;
+    /** Counted by e621 but not in its search. Its counts still have some expunged posts in them. Missing from checks made before this was tracked */
+    unlisted?: Array<number>;
 }
 
 const checkKey = `${Config.redisPrefix}post_count_check`;
@@ -78,6 +82,7 @@ export async function requestPostCountCheck(by: string): Promise<PostCountCheck 
         ranges: [],
         missing: [],
         extra: [],
+        unlisted: [],
     };
     await save(check);
     return check;
@@ -134,6 +139,32 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
         const middle = Math.floor((from + to) / 2);
         return await count(from, middle) + await count(middle + 1, to);
     };
+    // ids search skips are either gone for good or still counted, the ones still counted are found by counting them
+    const findUnlisted = async (from: number, to: number, listed: Array<number>, expected: number): Promise<void> => {
+        const unlisted = check.unlisted ??= [];
+        const skipped: Array<number> = [];
+        for (let id = from; id <= to; id++) if (!listed.includes(id)) skipped.push(id);
+        if (skipped.length <= expected) {
+            unlisted.push(...skipped);
+            return;
+        }
+        if (skipped.length <= PROBE_LIMIT) {
+            let found = 0;
+            for (const id of skipped) {
+                if (found === expected) break;
+                if (await count(id, id) !== 0) {
+                    unlisted.push(id);
+                    found++;
+                }
+            }
+            return;
+        }
+        const middle = Math.floor((from + to) / 2);
+        for (const [a, b] of [[from, middle], [middle + 1, to]] as const) {
+            const counted = await count(a, b), inSearch = listed.filter(id => id >= a && id <= b).length;
+            if (counted > inSearch) await findUnlisted(a, b, listed, counted - inSearch);
+        }
+    };
     const narrow = async (from: number, to: number, onE621: number, stored: number): Promise<void> => {
         if (onE621 <= LIST_LIMIT) {
             const theirs = await ask(async () => source.ids(`status:any id:${from}..${to}`, LIST_LIMIT)), ours = await storedIDs(from, to);
@@ -142,6 +173,7 @@ export async function runPostCountCheck(check: PostCountCheck, source = e621Sour
             check.extra.push(...extra);
             // status:any has deleted posts too, so ones it doesn't have were destroyed. unless the listing and the count disagree
             if (theirs.length === onE621) await destroySnapshots("post", extra);
+            if (onE621 > theirs.length) await findUnlisted(from, to, theirs, onE621 - theirs.length);
             check.ranges.push({ from, to, e621: onE621, stored });
             return;
         }
