@@ -21,8 +21,10 @@ import { onWake, pollScale, startIdleWatch } from "./idle.ts";
 import { PostsFeed } from "./posts.ts";
 import { startRecoveryWatch } from "./recovery.ts";
 import { UpdateFeed, UPDATES } from "./updates.ts";
+import { reportStall, startWatchdog } from "./watchdog.ts";
 
 await startLogging("ingester");
+startWatchdog();
 await checkServices();
 // before anything's written to redis, so a stream that filled it is trimmed first
 await startArchive();
@@ -88,6 +90,7 @@ function run(feed: Pollable, stored: Partial<FeedHealth>): void {
 
 await importFeedLog().catch((err: unknown) => { Debug("ingester", `couldn't move the feed log: ${String(err)}`); });
 await tryLogStatus({ kind: "ingester", level: "info", message: `started, running ${Config.version}` });
+await reportStall().catch((err: unknown) => { Debug("ingester", `couldn't check for a stall: ${String(err)}`); });
 startStatusPrune();
 await Redis.set(`${Config.redisPrefix}ingester:started_at`, new Date().toISOString());
 await Redis.set(`${Config.redisPrefix}ingester:version`, Config.version);
