@@ -1,17 +1,9 @@
 import Main from "./layouts/Main.tsx";
+import { bytes } from "./partials/format.ts";
 import Time from "./partials/Time.tsx";
 
 import type { DatabaseStats as Stats } from "../DatabaseStats.ts";
 
-const UNITS = ["B", "KB", "MB", "GB", "TB"];
-function bytes(n: number): string {
-    let value = n, unit = 0;
-    while (value >= 1024 && unit < UNITS.length - 1) {
-        value /= 1024;
-        unit++;
-    }
-    return `${value.toFixed(unit === 0 ? 0 : 1)} ${UNITS[unit]}`;
-}
 const num = (n: number): string => n.toLocaleString("en-US");
 
 function Table({ children, head }: { children: JSX.Element | Array<JSX.Element>; head: Array<string> }): JSX.Element {

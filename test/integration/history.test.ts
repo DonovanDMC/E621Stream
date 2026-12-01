@@ -1,10 +1,11 @@
 import { beforeEach, expect, test } from "bun:test";
 
+import Config from "../../src/config/Config.ts";
 import DB from "../../src/db/DB.ts";
 import Redis, { objectToFields, parseEntry, type StreamEntry } from "../../src/db/Redis.ts";
 import { publish, publishNotice, streamKey, type StreamItem } from "../../src/gateway/events.ts";
 import { itemsAfter, oldestID, storedCount } from "../../src/gateway/history.ts";
-import { archive, expire } from "../../src/ingester/archive.ts";
+import { archive, expire, listShards, nextExpiry } from "../../src/ingester/archive.ts";
 import { reset } from "../helpers.ts";
 
 beforeEach(reset);
@@ -83,3 +84,24 @@ test("an hour that's locked isn't waited on", async () => {
     }
     expect((await expire()).length).toBe(1);
 }, 30_000);
+
+test("shards past the replay period are marked expired, and are what gets dropped", async () => {
+    await publishAt(Date.now() - (100 * HOUR_MS), 1);
+    await publish("tag.update", "2026-11-01T00:00:00Z", { id: 2 } as never);
+    await archive();
+    // other tests' hours can still be around
+    const shards = await listShards();
+    expect(shards.map(shard => shard.hour)).toEqual(shards.map(shard => shard.hour).toSorted((x, y) => x - y));
+    expect(shards[0]!.expired).toBe(true);
+    expect(shards.at(-1)!.expired).toBe(false);
+    expect(await expire()).toEqual(shards.filter(shard => shard.expired).map(shard => shard.name));
+    expect((await listShards()).map(shard => shard.name)).toEqual(shards.filter(shard => !shard.expired).map(shard => shard.name));
+});
+
+test("expiring runs once a day at the same hour", () => {
+    const at = (iso: string): string => nextExpiry(Date.parse(iso)).toISOString();
+    const hour = String(Config.replayExpireHour).padStart(2, "0");
+    expect(at(`2026-12-01T${hour}:00:00.000Z`)).toBe(`2026-12-02T${hour}:00:00.000Z`);
+    expect(at(`2026-12-01T${hour}:59:00.000Z`)).toBe(`2026-12-02T${hour}:00:00.000Z`);
+    expect(nextExpiry(Date.parse(`2026-12-01T${hour}:00:00.000Z`) - 1).toISOString()).toBe(`2026-12-01T${hour}:00:00.000Z`);
+});

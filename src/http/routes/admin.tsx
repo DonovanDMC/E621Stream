@@ -10,6 +10,7 @@ import { ban, drop, listBans, unban } from "../../gateway/management.ts";
 import { listClients } from "../../gateway/presence.ts";
 import { cancelRecovery, getRecovery, requestRecovery } from "../../gateway/recovery.ts";
 import { clearSlowMode, getSlowMode, setSlowMode } from "../../gateway/slowMode.ts";
+import { expire, listShards, logExpired, nextExpiry } from "../../ingester/archive.ts";
 import { clearFeedSlow, getFeedControls, pauseFeed, resumeFeed, slowFeed } from "../../ingester/control.ts";
 import { getFeedHealth } from "../../ingester/health.ts";
 import { RECOVERABLE } from "../../ingester/recovery.ts";
@@ -24,6 +25,7 @@ import Admin from "../views/Admin.tsx";
 import Bans from "../views/Bans.tsx";
 import Clients from "../views/Clients.tsx";
 import DatabaseStats from "../views/DatabaseStats.tsx";
+import Shards from "../views/Shards.tsx";
 import StatusEntries from "../views/StatusEntries.tsx";
 import { render } from "../Views.ts";
 
@@ -49,10 +51,10 @@ const optional = z.string().trim().transform(value => value === "" ? null : valu
 Router.new("/admin", "GET")
     .use(loginRequired("admin"))
     .handle(async (req) => {
-        const [recovery, slowMode, staff, feedHealth, feedControls, limited, openStatus] = await Promise.all([getRecovery(), getSlowMode(), User.whereIn("role", ["admin", "owner"], {}, { order: { id: "ASC" } }), getFeedHealth(), getFeedControls(), User.withMessageLimits(), StatusEntry.incompleteCount()]);
+        const [recovery, slowMode, staff, feedHealth, feedControls, limited, openStatus, shards] = await Promise.all([getRecovery(), getSlowMode(), User.whereIn("role", ["admin", "owner"], {}, { order: { id: "ASC" } }), getFeedHealth(), getFeedControls(), User.withMessageLimits(), StatusEntry.incompleteCount(), listShards()]);
         const links = await OAuthLink.whereIn("user_id", [...staff, ...limited].map(user => user.id));
         const names = new Map(links.map(link => [link.user_id, link.cached_data.user.name]));
-        return render(<Admin feedControls={feedControls} feedHealth={feedHealth} limited={limited} names={names} openStatus={openStatus} recovery={recovery} slowMode={slowMode} staff={staff} viewer={req.user} />);
+        return render(<Admin expired={shards.filter(shard => shard.expired).length} feedControls={feedControls} feedHealth={feedHealth} limited={limited} names={names} openStatus={openStatus} recovery={recovery} slowMode={slowMode} staff={staff} viewer={req.user} />);
     });
 
 Router.new("/admin/clients", "GET")
@@ -65,6 +67,28 @@ Router.new("/admin/clients", "GET")
 Router.new("/admin/bans", "GET")
     .use(loginRequired("admin"))
     .handle(async () => render(<Bans bans={await listBans()} />));
+
+Router.new("/admin/shards", "GET")
+    .use(loginRequired("admin"))
+    .handle(async () => render(<Shards next={nextExpiry()} shards={await listShards()} />));
+
+// the same as the daily run, it's only dropping tables so it doesn't need the ingester
+Router.new("/admin/shards/expire", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => z.object({ return_to: optional }).parse(raw) }))
+    .handle(async (req) => {
+        const back = returnPath(req.parsedBody.return_to, "/admin/shards");
+        const name = await adminName(req.user);
+        let dropped: Array<string>;
+        try {
+            dropped = await expire();
+        } catch (err) {
+            Debug("http:admin", `#${req.user.id} tried to expire shards: ${String(err)}`);
+            return flashWithRedirect(back, "error", I18n.t("web.admin.expireFailed", { error: Bun.escapeHTML(String(err)) }));
+        }
+        await logExpired(dropped, name);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.expired", { count: dropped.length }));
+    });
 
 Router.new("/admin/database", "GET")
     .use(loginRequired("admin"))

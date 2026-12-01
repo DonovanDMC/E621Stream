@@ -73,6 +73,7 @@ const en = {
                 notCompleted: "That entry isn't completed.",
                 notOpen: "That entry doesn't exist, or it's already completed.",
             },
+            expireFailed: "Expiring failed: {error}",
             recovery: {
                 alreadyRunning: "A recovery is already running.",
                 backwards: "From has to be before to.",
@@ -92,6 +93,7 @@ const en = {
                 banned: "Banned <strong>{user}</strong>.",
                 dropped: "Dropped the session. They can still reconnect, ban them to stop that.",
                 messageLimitSet: "<strong>{user}</strong> can send {limit} messages a minute.",
+                expired: "Dropped {count} hour(s) of events.",
                 feedPaused: "Paused <code>{name}</code>. Nothing it would have found is sent until it's resumed.",
                 feedResumed: "Resumed <code>{name}</code>.",
                 feedSlowOff: "<code>{name}</code> is back to its normal speed.",

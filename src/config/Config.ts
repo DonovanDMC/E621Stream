@@ -61,6 +61,8 @@ const env = parseEnv("shared", z.object({
     LOG_EVENTS: bool.default(true),
     // replays come from postgres, 0 keeps everything
     REPLAY_PERIOD: z.coerce.number().int().nonnegative().default(72), // hours
+    // hours older than that are dropped once a day, at this hour (UTC)
+    REPLAY_EXPIRE_HOUR: z.coerce.number().int().min(0).max(23).default(6),
     // the redis stream is only for live delivery, it keeps this long of what's been copied to postgres
     STREAM_LIVE_PERIOD: z.coerce.number().int().positive().default(10), // minutes
     // so redis can't fill up if postgres is down for a long time
@@ -98,6 +100,7 @@ const Config = {
     logDir: env.LOG_DIR,
     logEvents: env.LOG_EVENTS,
     replayPeriod: env.REPLAY_PERIOD,
+    replayExpireHour: env.REPLAY_EXPIRE_HOUR,
     streamLivePeriod: env.STREAM_LIVE_PERIOD,
     streamMaxLength: env.STREAM_MAX_LENGTH,
 } as const;

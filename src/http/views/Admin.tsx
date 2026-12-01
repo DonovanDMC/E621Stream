@@ -1,6 +1,8 @@
+import Config from "../../config/Config.ts";
 import GatewayConfig from "../../config/GatewayConfig.ts";
 import IngesterConfig from "../../config/IngesterConfig.ts";
 import { isActive, type Recovery, type RecoveryStatus } from "../../gateway/recovery.ts";
+import { nextExpiry } from "../../ingester/archive.ts";
 import { RECOVERABLE } from "../../ingester/recovery.ts";
 import { FEED_SOURCES } from "../../ingester/sources.ts";
 import { MESSAGE_LIMIT_MAX, MESSAGE_LIMIT_MIN, SLOW_MODE_DEFAULT_SCALE, SLOW_MODE_MAX_SCALE, SLOW_MODE_MIN_SCALE } from "../../util/Constants.ts";
@@ -8,6 +10,7 @@ import { MESSAGE_LIMIT_MAX, MESSAGE_LIMIT_MIN, SLOW_MODE_DEFAULT_SCALE, SLOW_MOD
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
 import Time from "./partials/Time.tsx";
+import { ExpireButton } from "./Shards.tsx";
 
 import type User from "../../db/models/User.ts";
 import type { SlowMode } from "../../gateway/slowMode.ts";
@@ -15,6 +18,8 @@ import type { FeedControl } from "../../ingester/control.ts";
 import type { FeedHealth } from "../../ingester/health.ts";
 
 export interface AdminProps {
+    /** Hours of events that are past the replay period */
+    expired: number;
     feedControls: Record<string, FeedControl>;
     feedHealth: Record<string, Partial<FeedHealth>>;
     /** Users whose message limit isn't the default */
@@ -38,7 +43,7 @@ const RECOVERY_CLASSES = {
     cancelled: "text-body-secondary",
 } satisfies Record<RecoveryStatus, string>;
 
-export default function Admin({ feedControls, feedHealth, limited, names, openStatus, recovery, slowMode, staff, viewer }: AdminProps): JSX.Element {
+export default function Admin({ expired, feedControls, feedHealth, limited, names, openStatus, recovery, slowMode, staff, viewer }: AdminProps): JSX.Element {
     return (
         <Main title="Admin" styles={["pages/admin"]}>
             <h1 class="h3">Admin</h1>
@@ -71,6 +76,13 @@ export default function Admin({ feedControls, feedHealth, limited, names, openSt
                 Pick only the sources that actually missed things, the id based ones can only tell what was sent from what's still in the stream.
             </p>
             <RecoverySection recovery={recovery} />
+
+            <h2 class="h4 mt-4">Event History</h2>
+            <p class="text-body-secondary">
+                Hours of events older than {Config.replayPeriod} hours are dropped once a day, next at <Time date={nextExpiry()} />.
+                See them on the <a href="/admin/shards">shards</a> page.
+            </p>
+            <ExpireButton expired={expired} returnTo="/admin" />
         </Main>
     );
 }

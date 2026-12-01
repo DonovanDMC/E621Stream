@@ -5,10 +5,11 @@ import DB from "../db/DB.ts";
 import Redis, { fieldsToObject, type StreamEntry } from "../db/Redis.ts";
 import { streamKey } from "../gateway/events.ts";
 import { splitID } from "../gateway/history.ts";
-import { Outage } from "../util/statusLog.ts";
+import { Outage, tryLogStatus } from "../util/statusLog.ts";
 
 const ARCHIVE_MS = 1000;
-const EXPIRE_MS = 5 * 60_000;
+// a failed expiry is tried again this soon, instead of the next day
+const EXPIRE_RETRY_MS = 5 * 60_000;
 const PAGE = 1000;
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -80,21 +81,39 @@ async function dropPartition(name: string): Promise<void> {
     }
 }
 
-/** Drops the hours that are all older than the replay period */
-export async function expire(): Promise<Array<string>> {
-    if (Config.replayPeriod === 0) return [];
-    const before = Date.now() - (Config.replayPeriod * HOUR_MS);
-    const rows = await DB<Array<{ name: string }>>`
-        SELECT child.relname AS name FROM pg_inherits
+export interface Shard {
+    bytes: number;
+    expired: boolean;
+    hour: number;
+    name: string;
+    /** An estimate, from postgres' stats */
+    rows: number;
+}
+
+/** Every hour of events, oldest first. Expired ones are what dropping them now would drop */
+export async function listShards(now = Date.now()): Promise<Array<Shard>> {
+    const before = now - (Config.replayPeriod * HOUR_MS);
+    const rows = await DB<Array<{ bytes: string; name: string; rows: string | null }>>`
+        SELECT child.relname AS name, stats.n_live_tup AS rows, pg_total_relation_size(child.oid) AS bytes FROM pg_inherits
         JOIN pg_class child ON child.oid = pg_inherits.inhrelid
+        LEFT JOIN pg_stat_user_tables stats ON stats.relid = child.oid
         WHERE pg_inherits.inhparent = 'events'::regclass
     `;
-    const dropped: Array<string> = [];
-    for (const { name } of rows) {
-        const match = /^events_(\d{4})(\d{2})(\d{2})(\d{2})$/.exec(name);
+    const shards: Array<Shard> = [];
+    for (const row of rows) {
+        const match = /^events_(\d{4})(\d{2})(\d{2})(\d{2})$/.exec(row.name);
         if (!match) continue;
         const hour = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), Number(match[4]));
-        if (hour + HOUR_MS > before) continue;
+        shards.push({ bytes: Number(row.bytes), expired: Config.replayPeriod !== 0 && hour + HOUR_MS <= before, hour, name: row.name, rows: Number(row.rows ?? 0) });
+    }
+    return shards.toSorted((a, b) => a.hour - b.hour);
+}
+
+/** Drops the hours that are all older than the replay period */
+export async function expire(): Promise<Array<string>> {
+    const dropped: Array<string> = [];
+    for (const { expired, hour, name } of await listShards()) {
+        if (!expired) continue;
         await dropPartition(name);
         const known = partitions.indexOf(hour);
         if (known !== -1) partitions.splice(known, 1);
@@ -103,7 +122,22 @@ export async function expire(): Promise<Array<string>> {
     return dropped;
 }
 
-/** Copies the stream every second and drops expired hours every few minutes. The first copy is waited for */
+/** Notes what an expiry dropped in the status log, by is who ran it by hand */
+export async function logExpired(dropped: Array<string>, by: string | null = null): Promise<void> {
+    if (dropped.length === 0) return;
+    Debug("ingester:archive", `dropped ${dropped.join(", ")}${by === null ? "" : ` for ${by}`}`);
+    await tryLogStatus({ kind: "archive", source: "expire", level: "info", message: `dropped ${dropped.length} hour(s)${by === null ? "" : `, run by ${by}`}`, details: { dropped } });
+}
+
+/** When the daily expiry next runs */
+export function nextExpiry(now = Date.now()): Date {
+    const next = new Date(now);
+    next.setUTCHours(Config.replayExpireHour, 0, 0, 0);
+    if (next.getTime() <= now) next.setUTCDate(next.getUTCDate() + 1);
+    return next;
+}
+
+/** Copies the stream every second and drops expired hours once a day. The first copy is waited for */
 export async function startArchive(): Promise<void> {
     const copying = new Outage("archive", "copy"), expiring = new Outage("archive", "expire");
     const logged = async (outage: Outage, err?: unknown): Promise<void> => {
@@ -127,11 +161,12 @@ export async function startArchive(): Promise<void> {
             await logged(expiring, err);
             return null;
         });
-        if (dropped !== null) await logged(expiring);
-        if (dropped !== null && dropped.length !== 0) Debug("ingester:archive", `dropped ${dropped.join(", ")}`);
-        // not an interval, a slow one mustn't overlap the next
-        setTimeout(() => void drop(), EXPIRE_MS);
+        if (dropped !== null) {
+            await logged(expiring);
+            await logExpired(dropped);
+        }
+        setTimeout(() => void drop(), dropped === null ? EXPIRE_RETRY_MS : nextExpiry().getTime() - Date.now());
     };
     await copy();
-    await drop();
+    setTimeout(() => void drop(), nextExpiry().getTime() - Date.now());
 }
