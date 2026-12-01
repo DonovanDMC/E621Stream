@@ -56,7 +56,7 @@
     "eslint-plugin-unused-imports": "^4.4.1",
     "globals": "^17.14.0",
     "jiti": "^2.6.1",
-    "source-map-js": "^1.2.2",
+    "source-map-js": "^1.2.4",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.74.0"
   }
