@@ -18,6 +18,7 @@ import { feedFailed, feedSucceeded, importFeedLog, type PollResult } from "./fee
 import { Feed, FEEDS } from "./feeds.ts";
 import { loadFeedHealth, saveFeedHealth, type FeedHealth } from "./health.ts";
 import { onWake, pollScale, startIdleWatch } from "./idle.ts";
+import { startPostCountWatch } from "./postCount.ts";
 import { PostsFeed } from "./posts.ts";
 import { startRecoveryWatch } from "./recovery.ts";
 import { UpdateFeed, UPDATES } from "./updates.ts";
@@ -105,6 +106,7 @@ const health = await loadFeedHealth(running.map(feed => feed.source.name));
 for (const feed of running) run(feed, health[feed.source.name] ?? {});
 
 startRecoveryWatch();
+startPostCountWatch();
 await startLatencyWatch();
 if (IngesterConfig.backfillEnabled) startBackfill();
 startDataCounts();

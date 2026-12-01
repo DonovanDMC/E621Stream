@@ -74,6 +74,10 @@ const en = {
                 notOpen: "That entry doesn't exist, or it's already completed.",
             },
             expireFailed: "Expiring failed: {error}",
+            postCount: {
+                alreadyRunning: "A post count check is already running.",
+                notRunning: "There isn't a post count check running.",
+            },
             recovery: {
                 alreadyRunning: "A recovery is already running.",
                 backwards: "From has to be before to.",
@@ -94,6 +98,8 @@ const en = {
                 dropped: "Dropped the session. They can still reconnect, ban them to stop that.",
                 messageLimitSet: "<strong>{user}</strong> can send {limit} messages a minute.",
                 expired: "Dropped {count} hour(s) of events.",
+                postCountCancelled: "Cancelled the post count check.",
+                postCountStarted: "Started post count check <code>{id}</code>, the ingester picks it up within a few seconds.",
                 feedPaused: "Paused <code>{name}</code>. Nothing it would have found is sent until it's resumed.",
                 feedResumed: "Resumed <code>{name}</code>.",
                 feedSlowOff: "<code>{name}</code> is back to its normal speed.",

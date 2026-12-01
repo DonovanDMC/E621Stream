@@ -34,7 +34,7 @@ export async function withTimeout<T>(promise: Promise<T>, ms: number, label: str
     ]).finally(() => { clearTimeout(timer); });
 }
 
-type CheckResult = { ms: number; ok: true } | { error: string; ms: number; ok: false };
+export type CheckResult = { ms: number; ok: true } | { error: string; ms: number; ok: false };
 export async function check(label: string, fn: () => Promise<unknown>, timeoutMs: number): Promise<CheckResult> {
     const start = performance.now();
     try {

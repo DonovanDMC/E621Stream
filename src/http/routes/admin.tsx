@@ -13,6 +13,7 @@ import { clearSlowMode, getSlowMode, setSlowMode } from "../../gateway/slowMode.
 import { expire, listShards, logExpired, nextExpiry } from "../../ingester/archive.ts";
 import { clearFeedSlow, getFeedControls, pauseFeed, resumeFeed, slowFeed } from "../../ingester/control.ts";
 import { getFeedHealth } from "../../ingester/health.ts";
+import { cancelPostCountCheck, requestPostCountCheck } from "../../ingester/postCount.ts";
 import { RECOVERABLE } from "../../ingester/recovery.ts";
 import { FEED_NAMES } from "../../ingester/sources.ts";
 import { MAX_BAN_REASON_LENGTH, MESSAGE_LIMIT_MAX, MESSAGE_LIMIT_MIN, SLOW_MODE_MAX_SCALE, SLOW_MODE_MIN_SCALE } from "../../util/Constants.ts";
@@ -20,11 +21,13 @@ import I18n from "../../util/I18n.ts";
 import { returnPath } from "../../util/util.ts";
 import { getDatabaseStats } from "../DatabaseStats.ts";
 import { flashWithRedirect } from "../Flash.ts";
+import { getHealth } from "../Health.ts";
 import { loginRequired } from "../Session.tsx";
 import Admin from "../views/Admin.tsx";
 import Bans from "../views/Bans.tsx";
 import Clients from "../views/Clients.tsx";
 import DatabaseStats from "../views/DatabaseStats.tsx";
+import Health from "../views/Health.tsx";
 import Shards from "../views/Shards.tsx";
 import StatusEntries from "../views/StatusEntries.tsx";
 import { render } from "../Views.ts";
@@ -67,6 +70,28 @@ Router.new("/admin/clients", "GET")
 Router.new("/admin/bans", "GET")
     .use(loginRequired("admin"))
     .handle(async () => render(<Bans bans={await listBans()} />));
+
+Router.new("/admin/health", "GET")
+    .use(loginRequired("admin"))
+    .handle(async () => render(<Health health={await getHealth()} />));
+
+// the ingester runs it, so it uses the same requests budget as everything else
+Router.new("/admin/health/post-count", "POST")
+    .use(loginRequired("admin"))
+    .handle(async (req) => {
+        const check = await requestPostCountCheck(await adminName(req.user));
+        if (!check) return flashWithRedirect("/admin/health", "warning", I18n.t("web.admin.postCount.alreadyRunning"));
+        Debug("http:admin", `#${req.user.id} started post count check ${check.id}`);
+        return flashWithRedirect("/admin/health", "success", I18n.t("web.admin.success.postCountStarted", { id: check.id }));
+    });
+
+Router.new("/admin/health/post-count/cancel", "POST")
+    .use(loginRequired("admin"))
+    .handle(async (req) => {
+        if (!await cancelPostCountCheck()) return flashWithRedirect("/admin/health", "warning", I18n.t("web.admin.postCount.notRunning"));
+        Debug("http:admin", `#${req.user.id} cancelled the post count check`);
+        return flashWithRedirect("/admin/health", "success", I18n.t("web.admin.success.postCountCancelled"));
+    });
 
 Router.new("/admin/shards", "GET")
     .use(loginRequired("admin"))
