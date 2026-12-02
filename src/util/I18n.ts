@@ -13,6 +13,7 @@ const en = {
         invalidPayload: "invalid payload",
         notIdentified: "identify first",
         rateLimited: "you're sending too many messages too quickly",
+        restarting: "the server is restarting, reconnect with your last cursor",
         tooManyConnections: "too many connections (max {max})",
         unknownOP: "unknown op: {op}",
         unsupportedVersion: "protocol version {version} isn't supported (this server supports {versions}), update your client",

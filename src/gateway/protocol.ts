@@ -24,6 +24,8 @@ export enum CloseCodes {
     Disconnected = 4012,
     Banned = 4013,
     UnsupportedVersion = 4014,
+    // the standard code, so clients that don't know ours still reconnect
+    Restarting = 1012,
 }
 
 export enum OPCodes {

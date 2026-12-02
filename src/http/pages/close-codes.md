@@ -2,6 +2,7 @@
 
 | code | meaning |
 |---|---|
+| 1012 | the server is restarting, reconnect with your last cursor |
 | 4000 | unknown error (or e621 couldn't be reached to check your credentials) |
 | 4001 | unknown op |
 | 4002 | invalid json or payload |

@@ -87,3 +87,21 @@ setInterval(() => {
     for (const session of [...sessions]) void session.recheckAuth().catch(() => null);
 }, GatewayConfig.sessionRecheckInterval);
 Debug("gateway", `listening on ${server.url.href}`);
+
+// most of the close is waiting on compressed sessions, they close 50ms after the error is sent
+const SHUTDOWN_MS = 2000;
+let stopping = false;
+// told they're being closed for a restart, so they come straight back with their cursor instead of the connection just dropping
+async function shutdown(signal: string): Promise<void> {
+    if (stopping) return;
+    stopping = true;
+    Debug("gateway", `${signal}: closing ${sessions.length} session(s)`);
+    void server.stop();
+    await Promise.race([
+        Promise.all([...sessions].map(async session => session.close(CloseCodes.Restarting, I18n.t("gateway.restarting")))),
+        Bun.sleep(SHUTDOWN_MS),
+    ]);
+    await Bun.sleep(100);
+    process.exit(0);
+}
+for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => { void shutdown(signal); });
