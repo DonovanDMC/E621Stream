@@ -274,7 +274,7 @@ export class E621Stream extends Emitter<Listeners> {
         if (!/^wss?:\/\//i.test(url)) {
             const res = await (this.options.fetch ?? fetch)(new URL("/info", url));
             if (!res.ok) throw new Error(`${url}/info returned ${res.status}`);
-            ({ websocket_url: websocket } = await res.json() as { websocket_url?: unknown });
+            ({ websocket_url: websocket } = await res.json().catch(() => null) as { websocket_url?: unknown } | null ?? {});
             if (typeof websocket !== "string") throw new Error(`${url}/info didn't have a websocket url`);
         }
         // so a server that's moved past this version closes with 4014 rather than sending what this can't read

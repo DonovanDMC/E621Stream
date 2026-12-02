@@ -60,6 +60,16 @@ describe("E621Stream", () => {
         expect(FakeSocket.sockets[0]!.url).toBe("wss://somewhere.test/ws?v=2");
     });
 
+    test("an empty /info is an error, and it tries again", async () => {
+        const client = stream({ url: "https://e621.stream", fetch: (async () => new Response(null, { status: 204 })) as unknown as typeof fetch });
+        const errors: Array<string> = [], closes: Array<boolean> = [];
+        client.on("error", err => errors.push(err.message)).on("close", ({ reconnecting }) => closes.push(reconnecting)).connect();
+        await tick();
+        expect(errors).toEqual(["https://e621.stream/info didn't have a websocket url"]);
+        expect(closes).toEqual([true]);
+        client.close();
+    });
+
     test("connects to a websocket url directly", async () => {
         stream({ url: "ws://127.0.0.1:3000/ws" }).connect();
         await tick();

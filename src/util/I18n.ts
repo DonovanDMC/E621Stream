@@ -11,6 +11,7 @@ const en = {
         invalidCompression: "compress must be one of: {types}",
         invalidCursor: "invalid cursor",
         invalidPayload: "invalid payload",
+        notFound: "not found, this is the gateway, it only has /ws",
         notIdentified: "identify first",
         rateLimited: "you're sending too many messages too quickly",
         restarting: "the server is restarting, reconnect with your last cursor",

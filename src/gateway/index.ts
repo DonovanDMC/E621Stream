@@ -76,6 +76,8 @@ const server = Bun.serve({
             if (srv.upgrade(req, { data: { ip, compression, headerAuth, version } })) return;
             return Response.json({ error: I18n.t("gateway.expectedUpgrade") }, 426);
         }
+        // otherwise bun sends an empty 204, which looks like it worked when a request meant for the site ends up here
+        return Response.json({ error: I18n.t("gateway.notFound") }, 404);
     },
 });
 

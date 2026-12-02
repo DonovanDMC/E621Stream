@@ -31,6 +31,12 @@ beforeEach(async () => {
 const post = (id: number): never => ({ id, change_seq: id, rating: "s", tags: { general: ["fox"] } }) as never;
 
 describe("connecting", () => {
+    test("anything but /ws and /health is a 404", async () => {
+        const res = await fetch(`http://127.0.0.1:${PORT}/info`);
+        expect(res.status).toBe(404);
+        expect(await res.json()).toEqual({ error: "not found, this is the gateway, it only has /ws" });
+    });
+
     test("hello says what it needs", async () => {
         const socket = new TestSocket(URL);
         expect((await socket.next("hello")).d).toMatchObject({ version: 2, auth_required: true, private_events: ["dmail.create", "private_post_set.add_posts", "private_post_set.remove_posts"] });
