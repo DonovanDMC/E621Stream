@@ -12,6 +12,7 @@ const check = (fields: Partial<PostCountCheck>): PostCountCheck => ({
 
 const health = (fields: Partial<HealthData>): HealthData => ({
     services: { postgres: { ok: true, ms: 1 }, redis: { ok: false, ms: 5000, error: "redis timed out" } },
+    egress: [{ name: "egress-1", ok: true, connections: 3, tunnels: 2, uptime: 7300 }, { name: "egress-2", ok: false, error: "<refused>" }],
     ingester: { started_at: "2026-12-01T00:00:00.000Z", version: "1.0.0" },
     feeds: { total: 3, failing: [{ name: "posts", error: "<oops>", since: null }], stale: [], paused: ["tags"] },
     gateway: { connections: 2 },
@@ -60,4 +61,11 @@ test("known phantoms count toward matching, and only new ones are listed to copy
     expect(html).toContain("they match");
     expect(html).toContain("2 already known, 1 new");
     expect(html).toMatch(/<textarea[^>]*>3<\/textarea>/);
+});
+
+test("each egress is shown, with its uptime or why it couldn't be reached", async () => {
+    const html = await <Health health={health({})} />;
+    expect(html).toContain("up 2h 1m, 2 tunnel(s) open");
+    expect(html).toContain("unreachable: &lt;refused&gt;");
+    expect(await <Health health={health({ egress: [] })} />).toContain("requests go straight to e621");
 });

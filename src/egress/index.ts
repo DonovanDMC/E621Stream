@@ -8,6 +8,9 @@ import Config from "../config/Config.ts";
 import EgressConfig from "../config/EgressConfig.ts";
 import { startLogging } from "../util/FileLog.ts";
 
+import { authorized } from "./auth.ts";
+
+import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
 await startLogging("egress");
@@ -59,10 +62,15 @@ createServer((req, res) => {
         res.end(JSON.stringify({ uptime: process.uptime(), tunnels, connections }));
     } else res.writeHead(403).end();
 })
-    .on("connect", (req, socket, head) => {
+    .on("connect", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
         connections++;
         socket.once("close", () => connections--);
         socket.on("error", () => null); // ignore errors
+        if (!authorized(req.headers["proxy-authorization"], EgressConfig.secret)) {
+            Debug("egress", `refused a tunnel to ${req.url ?? "nowhere"} from ${req.socket.remoteAddress ?? "somewhere"} without the secret`);
+            socket.end("HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm=\"egress\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            return;
+        }
         void tunnel(req.url ?? "", socket, head);
     })
     .listen(EgressConfig.port, () => { Debug("egress", `Tunneling over IPv${EgressConfig.family} to ${allowedHosts.join(", ")} on :${EgressConfig.port}`); });

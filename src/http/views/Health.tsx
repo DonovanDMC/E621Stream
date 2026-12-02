@@ -28,8 +28,14 @@ function Check({ children, label, ok }: { children: JSX.Element | string; label:
     );
 }
 
+function uptime(seconds: number): string {
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+    if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h ${Math.floor(seconds % 3600 / 60)}m`;
+    return `${Math.floor(seconds / 86_400)}d ${Math.floor(seconds % 86_400 / 3600)}h`;
+}
+
 export default function Health({ health }: { health: HealthData }): JSX.Element {
-    const { events, feeds, latency, posts, routes, services } = health;
+    const { egress, events, feeds, latency, posts, routes, services } = health;
     const failingRoutes = Object.entries(routes).filter(([, state]) => state.failing);
     return (
         <Main title="Health">
@@ -50,6 +56,18 @@ export default function Health({ health }: { health: HealthData }): JSX.Element 
                                 {num(feeds.total - feeds.failing.length)}/{num(feeds.total)} ok{feeds.paused.length !== 0 && <>, paused: {feeds.paused.map(name => <code safe>{name}</code>)}</>}
                                 {feeds.failing.map(feed => <div class="small text-danger"><code safe>{feed.name}</code>: <span safe>{feed.error}</span></div>)}
                             </>
+                        </Check>
+                        <Check label="Egress" ok={egress.length === 0 ? null : egress.every(proxy => proxy.ok)}>
+                            {egress.length === 0 ? "none, requests go straight to e621" : (
+                                <>
+                                    {egress.map(proxy => (
+                                        <div>
+                                            <code safe>{proxy.name}</code>{" "}
+                                            {proxy.ok ? `up ${uptime(proxy.uptime)}, ${num(proxy.tunnels)} tunnel(s) open` : <span class="text-danger" safe>{`unreachable: ${proxy.error}`}</span>}
+                                        </div>
+                                    ))}
+                                </>
+                            )}
                         </Check>
                         <Check label="e621 routes" ok={failingRoutes.length === 0}>
                             {failingRoutes.length === 0 ? `${Object.keys(routes).length} known, none failing` : <>failing: {failingRoutes.map(([name, state]) => <><code safe>{name}</code> since <Time date={new Date(state.since)} /> </>)}</>}
