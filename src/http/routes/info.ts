@@ -4,6 +4,7 @@ import Config from "../../config/Config.ts";
 import GatewayConfig from "../../config/GatewayConfig.ts";
 import DB from "../../db/DB.ts";
 import Redis from "../../db/Redis.ts";
+import { ADVISORIES, describeAdvisory } from "../../gateway/advisories.ts";
 import { COMPRESSION_TYPES } from "../../gateway/compression.ts";
 import { EVENT_TYPES, latestEvent, PRIVATE_EVENT_TYPES } from "../../gateway/events.ts";
 import { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "../../gateway/protocol.ts";
@@ -28,6 +29,7 @@ Router.new("/info", "GET")
             events: EVENT_TYPES,
             private_events: PRIVATE_EVENT_TYPES,
             snapshot_resources: STORED_RESOURCES,
+            advisories: ADVISORIES.map(advisory => describeAdvisory(advisory, Config.publicURL)),
         });
     })
     .new("/health", "GET")

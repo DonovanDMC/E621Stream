@@ -39,6 +39,7 @@ export enum OPCodes {
     ReplayComplete = "replay_complete",
     Subscribed = "subscribed",
     HeartbeatAck = "heartbeat_ack",
+    Advisory = "advisory",
 }
 
 export enum ClientOPCodes {
@@ -56,6 +57,7 @@ export interface Identify {
     auth?: { api_key: string; username: string } | { token: string };
     client?: string;
     cursor?: string | number;
+    library?: { name: string; version: string };
     subscriptions?: Array<unknown>;
 }
 

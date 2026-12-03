@@ -7,7 +7,7 @@ import UserHome from "../../src/http/views/UserHome.tsx";
 import type { ListedClient } from "../../src/gateway/presence.ts";
 
 const client = (fields: Partial<ListedClient>): ListedClient => ({
-    auth: null, client: null, connected_at: "2026-11-01T00:00:00.000Z", ip: "127.0.0.1", session_id: "a",
+    advisories: [], auth: null, client: null, connected_at: "2026-11-01T00:00:00.000Z", ip: "127.0.0.1", library: null, session_id: "a",
     state: "live", subscriptions: [], user: null, user_id: null, ...fields,
 });
 
@@ -46,4 +46,14 @@ test("the user page shows which token each connection uses", async () => {
     expect(html).toContain("&lt;b&gt;bot&lt;/b&gt;");
     expect(html).toContain("deleted token");
     expect(html).not.toContain("127.0.0.1");
+});
+
+test("advisories show on the user page and the clients page", async () => {
+    const clients = [client({ advisories: ["post-deletions"], library: { name: "npm:e621stream", version: "0.1.0" }, user_id: 1 }), client({ session_id: "b", user_id: 1 })];
+    const home = await <UserHome link={null} tokens={[]} clients={clients} />;
+    expect(home).toContain("e621 moved deletions out of post flags");
+    expect(home).toContain("For 1 of your connections");
+    const admin = await <Clients admins={[]} clients={clients} />;
+    expect(admin).toContain("npm:e621stream 0.1.0");
+    expect(admin).toContain("1 connection(s)");
 });

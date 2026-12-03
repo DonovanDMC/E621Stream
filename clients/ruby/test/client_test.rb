@@ -80,7 +80,26 @@ class ClientTest < Minitest::Test
   def test_identifies_with_its_credentials_and_subscriptions
     connector = FakeConnector.new([HELLO, *fatal])
     client(connector, client: "tests").run
-    assert_equal({ "op" => "identify", "d" => { "subscriptions" => ["post.create"], "auth" => { "username" => "someone", "api_key" => "key" }, "client" => "tests" } }, connector.connections[0].sent[0])
+    library = { "name" => "rubygems:e621stream", "version" => E621Stream::VERSION }
+    assert_equal({ "op" => "identify", "d" => { "subscriptions" => ["post.create"], "auth" => { "username" => "someone", "api_key" => "key" }, "client" => "tests", "library" => library } },
+                 connector.connections[0].sent[0])
+  end
+
+  def test_advisories_are_passed_on_once_each_across_reconnects
+    advisory = { id: "a", level: "info", audience: "everyone", message: "hi", url: nil, sunset: nil }
+    connector = FakeConnector.new([HELLO, { op: "advisory", d: advisory }, IOError.new("connection reset")],
+                                  [HELLO, { op: "advisory", d: advisory }, { op: "advisory", d: { **advisory, id: "b" } }, *fatal])
+    advised = []
+    stream = client(connector)
+    stream.on(:advisory) { |data| advised << data["id"] }
+    stream.run
+    assert_equal(%w[a b], advised)
+  end
+
+  def test_advisories_nobody_listens_for_are_printed
+    connector = FakeConnector.new([HELLO, { op: "advisory", d: { id: "a", level: "info", audience: "everyone", message: "hi", url: "https://e621.stream/events", sunset: nil } }, *fatal])
+    _, err = capture_io { client(connector).run }
+    assert_includes(err, "[e621stream] hi (https://e621.stream/events)")
   end
 
   def test_connects_to_the_websocket_url_from_info

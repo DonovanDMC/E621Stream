@@ -1,5 +1,6 @@
 import Emitter from "./Emitter.ts";
 import { CloseCodes, PROTOCOL_VERSION, type EventType, type PrivateEventType, type StreamEvent, type Subscription } from "./events.ts";
+import { LIBRARY, VERSION } from "./version.ts";
 
 import type { SnapshotDataMap } from "./generated.ts";
 
@@ -23,6 +24,18 @@ export interface Recovery {
     /** Only once it's done */
     status?: "cancelled" | "done" | "failed";
     to: string;
+}
+
+/** Something to know about a change, see https://e621.stream/#advisories */
+export interface Advisory {
+    /** Who it's for, in words */
+    audience: string;
+    id: string;
+    level: "deprecated" | "info";
+    message: string;
+    /** When what it's about stops working, only for deprecated ones */
+    sunset: string | null;
+    url: string | null;
 }
 
 export interface SlowMode {
@@ -59,6 +72,8 @@ export type Snapshots<R extends SnapshotResource> = Record<number, Snapshot<R> |
 interface PendingSnapshot { received: Snapshots<SnapshotResource>; reject(err: Error): void; resolve(snapshots: Snapshots<SnapshotResource>): void }
 
 export interface ClientEvents {
+    /** Once each, they're printed with console.warn when nothing listens for them */
+    advisory: [Advisory];
     close: [{ code: number; reason: string; reconnecting: boolean }];
     dispatch: [StreamEvent];
     error: [Error];
@@ -97,6 +112,7 @@ const MAX_DELAY_MS = 60_000;
 const HEARTBEAT_MS = 30_000;
 
 export class E621Stream extends Emitter<Listeners> {
+    private advised: Array<string> = [];
     private attempt = 0;
     private closing = false;
     private connecting = false;
@@ -140,6 +156,7 @@ export class E621Stream extends Emitter<Listeners> {
                         ...(auth ? { auth: "token" in auth ? { token: auth.token } : { username: auth.username, api_key: auth.apiKey } } : {}),
                         ...(client ? { client } : {}),
                         ...(this.cursor === null ? {} : { cursor: this.cursor }),
+                        library: { name: LIBRARY, version: VERSION },
                         subscriptions,
                     },
                 });
@@ -185,6 +202,15 @@ export class E621Stream extends Emitter<Listeners> {
             }
             case "subscribed": {
                 this.emit("subscribed", (message.d as { subscriptions: number }).subscriptions);
+                break;
+            }
+            // sent again on every connection, they're only passed on once
+            case "advisory": {
+                const advisory = message.d as Advisory;
+                if (this.advised.includes(advisory.id)) break;
+                this.advised.push(advisory.id);
+                if (this.listening("advisory")) this.emit("advisory", advisory);
+                else console.warn(`[e621stream] ${advisory.message}${advisory.url === null ? "" : ` (${advisory.url})`}`);
                 break;
             }
             case "snapshot": {

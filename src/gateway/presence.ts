@@ -3,13 +3,17 @@ import Redis from "../db/Redis.ts";
 
 import { sessions, type SessionAuth, type SessionState } from "./Session.ts";
 
+import type { Library } from "./advisories.ts";
 import type { CompiledSubscription } from "./filter";
 
 export interface ListedClient {
+    /** Ids of the advisories that apply to it */
+    advisories: Array<string>;
     auth: SessionAuth | null;
     client: string | null;
     connected_at: string;
     ip: string;
+    library: Library | null;
     session_id: string;
     state: Exclude<SessionState, "closed">;
     subscriptions: Array<CompiledSubscription>;
@@ -28,10 +32,12 @@ async function report(): Promise<void> {
     const listed: Array<ListedClient> = sessions
         .filter(s => s.isNot("closed"))
         .map(s => ({
+            advisories: s.advisories(),
             auth: s.auth(),
             client: s.client,
             connected_at: s.connectedAt.toISOString(),
             ip: s.ws.data.ip,
+            library: s.library,
             session_id: s.id,
             state: s.state as ListedClient["state"],
             subscriptions: s.subscriptions,

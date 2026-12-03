@@ -12,6 +12,10 @@ export default class Emitter<Events extends { [K in keyof Events]: Array<unknown
         for (const listener of [...this.listeners.get(event) ?? []]) (listener as Listener<Array<unknown>>)(...args);
     }
 
+    protected listening(event: keyof Events): boolean {
+        return (this.listeners.get(event)?.length ?? 0) !== 0;
+    }
+
     off<K extends keyof Events>(event: K, listener: NoInfer<Listener<Events[K]>>): this {
         const list = this.listeners.get(event);
         const index = list?.indexOf(listener) ?? -1;

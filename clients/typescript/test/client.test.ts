@@ -1,6 +1,6 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 
-import { CloseCodes, E621Stream, type StreamEvent } from "../lib/index.ts";
+import { CloseCodes, E621Stream, VERSION, type StreamEvent } from "../lib/index.ts";
 
 class FakeSocket extends EventTarget {
     static sockets: Array<FakeSocket> = [];
@@ -50,7 +50,34 @@ describe("E621Stream", () => {
     test("identifies with its credentials and subscriptions", async () => {
         stream({ client: "tests" }).connect();
         await tick();
-        expect(FakeSocket.sockets[0]!.sent[0]).toEqual({ op: "identify", d: { auth: { username: "someone", api_key: "key" }, client: "tests", subscriptions: ["post.create"] } });
+        expect(FakeSocket.sockets[0]!.sent[0]).toEqual({ op: "identify", d: { auth: { username: "someone", api_key: "key" }, client: "tests", library: { name: "npm:e621stream", version: VERSION }, subscriptions: ["post.create"] } });
+    });
+
+    test("the version it sends is the package's", async () => {
+        expect(VERSION).toBe((await Bun.file(new URL("../package.json", import.meta.url)).json() as { version: string }).version);
+    });
+
+    test("advisories are passed on once each", async () => {
+        const client = stream().connect();
+        const advised: Array<string> = [];
+        client.on("advisory", advisory => advised.push(advisory.id));
+        await tick();
+        const advisory = { id: "a", level: "info", audience: "everyone", message: "hi", url: null, sunset: null };
+        FakeSocket.sockets[0]!.receive({ op: "advisory", d: advisory });
+        FakeSocket.sockets[0]!.receive({ op: "advisory", d: advisory });
+        FakeSocket.sockets[0]!.receive({ op: "advisory", d: { ...advisory, id: "b" } });
+        expect(advised).toEqual(["a", "b"]);
+        client.close();
+    });
+
+    test("advisories nobody listens for are printed", async () => {
+        const warn = spyOn(console, "warn").mockImplementation(() => undefined);
+        const client = stream().connect();
+        await tick();
+        FakeSocket.sockets[0]!.receive({ op: "advisory", d: { id: "a", level: "info", audience: "everyone", message: "hi", url: "https://e621.stream/events", sunset: null } });
+        expect(warn).toHaveBeenCalledWith("[e621stream] hi (https://e621.stream/events)");
+        warn.mockRestore();
+        client.close();
     });
 
     test("gets the websocket url from /info", async () => {

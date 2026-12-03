@@ -55,7 +55,7 @@ Banned accounts can't connect. Credentials are checked again every minute, and y
 
 | op | `d` | notes |
 |---|---|---|
-| `identify` | `{ auth?, subscriptions?, cursor?, client? }` | has to be first. `client` is a name for your client, it's only used in logs |
+| `identify` | `{ auth?, subscriptions?, cursor?, client?, library? }` | has to be first. `client` is a name for your client, it's only used in logs. `library` is `{ name, version }` of what it's built on, see [Advisories](#advisories). `name` is `<registry>:<package>`, like `npm:e621stream` or `rubygems:e621stream` |
 | `subscribe` | `{ subscriptions }` | replaces your subscriptions, `[]` for none, answered with `subscribed` |
 | `snapshot` | `{ resource, ids, nonce? }` | answered with `snapshot`, see [Snapshots](/snapshots) |
 | `heartbeat` | none | optional, answered with `heartbeat_ack` |
@@ -68,7 +68,7 @@ The current protocol version is {{protocol_version}}, and this server supports {
 
 ### Server -> Client
 
-New ops and fields can be added without a version bump, ignore ones you don't know. Anything that changes or removes them is a new [version](#versions).
+New ops, fields, event types and close codes can be added without a version bump, ignore ones you don't know. Anything that changes or removes them is a new [version](#versions), and those are rare. Changes that don't break anything, but that you might want to know about, are sent as [advisories](#advisories).
 
 | op | `d` |
 |---|---|
@@ -81,11 +81,22 @@ New ops and fields can be added without a version bump, ignore ones you don't kn
 | `recovery` | see [Recoveries](/replaying#recoveries) |
 | `slow_mode` | see [Slow Mode](#slow-mode) |
 | `heartbeat_ack` | `{ cursor }`, the last event you were sent |
+| `advisory` | `{ id, level, audience, message, url, sunset }`, see [Advisories](#advisories) |
 | `error` | `{ code, message }`, right before you're disconnected with that code |
 
 ```json
 {"op":"dispatch","s":"1794179689776-0","t":"2026-11-08T17:14:26.834-06:00","d":{"type":"post.create","recovered":false,"private":false,"data":{"id":6843484,"...":"..."}}}
 ```
+
+### Advisories
+
+Something you should know about a change, like an event type that's been replaced, or a version of your library with a bug. Each is sent once, right after `ready` if it applies to you, or after `subscribed` if new subscriptions make one apply. They're also listed in `/info`, and shown on the [Tokens](/user) page next to your connections.
+
+```json
+{"op":"advisory","t":1796179000000,"d":{"id":"post-deletions","level":"info","audience":"subscribed to post_flag events","message":"e621 moved deletions out of post flags, ...","url":"{{public_url}}/events#event-types","sunset":null}}
+```
+
+`level` is `info`, or `deprecated` when something will stop working at `sunset` (an ISO date). Which ones apply can depend on your subscriptions, and on `library` from `identify`, which our [clients](/clients) send for you. If you publish your own, send it too: `name` is the registry and package as `<registry>:<package>` (`npm:e621stream`, `rubygems:e621stream`, `pypi:...`), and `version` is the version you published, so an advisory can be aimed at the versions with a problem. Nothing about how you're connected changes because of one, they're only for you to read: log them somewhere you'll see.
 
 ### Slow Mode
 
@@ -103,6 +114,6 @@ You can have {{max_connections_ip}} connections from one ip, and {{max_connectio
 
 | route | |
 |---|---|
-| `/info` | websocket url, whether auth is required, and the protocol versions it supports |
+| `/info` | websocket url, whether auth is required, the protocol versions it supports, and every [advisory](#advisories) |
 | `/health` | redis & postgres |
 | `/status` | requests, events, feeds, recoveries & the backfill (`/status.json` for the data) |

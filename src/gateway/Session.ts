@@ -11,6 +11,7 @@ import { GATEWAY_CLIENT_NAME_LIMIT, GATEWAY_MAX_BACKLOG } from "../util/Constant
 import { fingerprint } from "../util/HMAC.ts";
 import I18n from "../util/I18n.ts";
 
+import { advisoriesFor, describeAdvisory, type Library } from "./advisories.ts";
 import { verify, type Credentials, type E621User, type VerifyResult } from "./auth.ts";
 import { StreamCompressor, type CompressionType } from "./compression.ts";
 import { EVENT_TYPES, PRIVATE_EVENT_TYPES, type StreamEvent, type StreamItem, type StreamNotice } from "./events.ts";
@@ -65,6 +66,8 @@ const isNotice = (item: StreamItem): item is StreamNotice => "notice" in item &&
 export type SessionAuth = { private: boolean; type: "api_key" } | { private: boolean; token_id: number | null; type: "token" };
 export type SessionState = "pending" | "live" | "replaying" | "closed";
 export default class Session {
+    /** Advisories it's been sent, each only once */
+    private advised: Array<string> = [];
     private backlog: Array<StreamItem> = [];
     private canPrivate = false;
     private compressor: StreamCompressor | null;
@@ -79,6 +82,7 @@ export default class Session {
     client: string | null = null;
     readonly connectedAt = new Date();
     readonly id = randomUUID();
+    library: Library | null = null;
     state: SessionState = "pending";
     subscriptions: Array<CompiledSubscription> = [];
     user: E621User | null = null;
@@ -89,6 +93,19 @@ export default class Session {
         bumpConnections("ip", ws.data.ip, 1);
         sessions.push(this);
         this.identifyTimer = setTimeout(() => { void this.close(CloseCodes.NotIdentified, I18n.t("gateway.identifyTimedOut")); }, GatewayConfig.identifyTimeout);
+    }
+
+    // the ones it hasn't been sent yet, a change in subscriptions can make more apply
+    private async advise(): Promise<void> {
+        for (const advisory of this.applicable().filter(a => !this.advised.includes(a.id))) {
+            if (this.is("closed")) return;
+            this.advised.push(advisory.id);
+            await this.send({ op: OPCodes.Advisory, t: Date.now(), d: describeAdvisory(advisory, Config.publicURL) });
+        }
+    }
+
+    private applicable(): ReturnType<typeof advisoriesFor> {
+        return advisoriesFor({ library: this.library, types: this.subscriptions.flatMap(sub => [...sub.types, ...sub.privateTypes]) });
     }
 
     private buffered(): number {
@@ -288,6 +305,17 @@ export default class Session {
             this.client = d.client;
         }
 
+        if (d.library !== undefined) {
+            const library: unknown = d.library;
+            const { name, version } = (typeof library === "object" && library !== null ? library : {}) as Partial<Record<"name" | "version", unknown>>;
+            if (typeof name !== "string" || typeof version !== "string" || ![name, version].every(value => value.length !== 0 && value.length <= GATEWAY_CLIENT_NAME_LIMIT)) {
+                await this.close(CloseCodes.DecodeError, I18n.t("gateway.client.library", { max: GATEWAY_CLIENT_NAME_LIMIT }));
+                return false;
+            }
+
+            this.library = { name, version };
+        }
+
         this.debug(`identified (subscriptions: ${subs.length}${cursor ? `, replaying from ${cursor}` : ""})`);
         const stored = await getRecovery().catch(() => null);
         // only one that's running, a replay gets a finished one's notices from the stream anyway
@@ -308,6 +336,7 @@ export default class Session {
                     slow_mode: slowMode,
                 },
             });
+            await this.advise();
             return true;
         }
 
@@ -327,6 +356,7 @@ export default class Session {
             },
         });
         if (this.is("closed")) return false;
+        await this.advise();
         await this.replay(cursor);
         return true;
     }
@@ -463,6 +493,11 @@ export default class Session {
         return true;
     }
 
+    /** Every advisory that applies to it now */
+    advisories(): Array<string> {
+        return this.applicable().map(advisory => advisory.id);
+    }
+
     /** How it authenticated, null if it didn't */
     auth(): SessionAuth | null {
         if (!this.credentials) return null;
@@ -533,6 +568,7 @@ export default class Session {
                 const subs = await this.compileSubscriptions(msg.d?.subscriptions);
                 if (!subs || !(await this.setSubscriptions(subs))) return;
                 await this.send({ op: OPCodes.Subscribed, t: now, d: { subscriptions: this.subscriptions.length } });
+                await this.advise();
                 return;
             }
 

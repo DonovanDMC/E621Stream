@@ -1,3 +1,6 @@
+import Config from "../../config/Config.ts";
+import { ADVISORIES, describeAdvisory } from "../../gateway/advisories.ts";
+
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
 import Time from "./partials/Time.tsx";
@@ -24,6 +27,7 @@ export default function Clients({ admins, clients }: ClientsProps): JSX.Element 
         <Main title="Clients" styles={["pages/clients"]}>
             <h1 class="h3">Clients ({clients.length})</h1>
             <p class="text-body-secondary">Everyone connected to every gateway. Dropped clients can still reconnect, ban them to stop that.</p>
+            <AdvisoryCounts clients={clients} />
             {clients.length === 0 ? <p>Nobody's connected.</p> : <ClientList admins={admins} clients={clients} />}
         </Main>
     );
@@ -47,7 +51,7 @@ function ClientList({ admins, clients }: { admins: Array<number>; clients: Array
                 <tbody>
                     {clients.map(client => (
                         <tr>
-                            <td>{client.client === null ? <span class="text-body-secondary">unnamed</span> : <span safe>{client.client}</span>}</td>
+                            <td><ClientName client={client} /></td>
                             <td>
                                 {client.user_id === null ? <span class="text-body-secondary">anonymous</span> : <a href={`https://e621.net/users/${client.user_id}`} safe>{client.user ?? client.user_id}</a>}
                                 <Auth auth={client.auth} />
@@ -102,6 +106,56 @@ export function Subscriptions({ id, subscriptions }: { id: string; subscriptions
                 <span class="when-collapsed">{items.length - SHOWN_SUBSCRIPTIONS} more</span>
                 <span class="when-expanded">show less</span>
             </a>
+        </>
+    );
+}
+
+// how many each advisory applies to, so the ones that matter can be told before a sunset
+function AdvisoryCounts({ clients }: { clients: Array<ListedClient> }): JSX.Element {
+    const counts = ADVISORIES.map(advisory => [advisory, clients.filter(client => client.advisories.includes(advisory.id)).length] as const).filter(([, count]) => count !== 0);
+    if (counts.length === 0) return <></>;
+    return (
+        <ul class="list-unstyled">
+            {counts.map(([advisory, count]) => <li><Badge id={advisory.id} /> {count} connection(s), <span class="text-body-secondary" safe>{advisory.audience}</span></li>)}
+        </ul>
+    );
+}
+
+function Badge({ id }: { id: string }): JSX.Element {
+    const advisory = ADVISORIES.find(a => a.id === id);
+    return <span class={`badge ${advisory?.level === "deprecated" ? "text-bg-danger" : "text-bg-warning"}`} title={advisory?.message} safe>{id}</span>;
+}
+
+/** The name it gave, what it's built on, and what it's been advised */
+export function ClientName({ client }: { client: ListedClient }): JSX.Element {
+    return (
+        <>
+            {client.client === null ? <span class="text-body-secondary">unnamed</span> : <span safe>{client.client}</span>}
+            {client.library && <div class="small text-body-secondary" safe>{`${client.library.name} ${client.library.version}`}</div>}
+            {client.advisories.length !== 0 && <div class="d-flex flex-wrap gap-1">{client.advisories.map(id => <Badge id={id} />)}</div>}
+        </>
+    );
+}
+
+/** Every advisory that applies to any of these, with what it says */
+export function Advisories({ clients }: { clients: Array<ListedClient> }): JSX.Element {
+    const applied = ADVISORIES.filter(advisory => clients.some(client => client.advisories.includes(advisory.id)));
+    if (applied.length === 0) return <></>;
+    return (
+        <>
+            {applied.map((advisory) => {
+                const { level, message, sunset, url } = describeAdvisory(advisory, Config.publicURL);
+                const count = clients.filter(client => client.advisories.includes(advisory.id)).length;
+                return (
+                    <div class={`alert ${level === "deprecated" ? "alert-danger" : "alert-warning"}`}>
+                        <span safe>{message}</span>
+                        {url !== null && <> <a href={url} class="alert-link">More</a></>}
+                        <div class="small">
+                            For {count} of your connections ({advisory.audience}).{sunset !== null && <> Stops working <span safe>{sunset}</span>.</>}
+                        </div>
+                    </div>
+                );
+            })}
         </>
     );
 }

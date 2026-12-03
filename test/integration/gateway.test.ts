@@ -223,6 +223,27 @@ describe("other messages", () => {
         }
     });
 
+    test("advisories that apply are sent after ready, and once more when subscriptions make another apply", async () => {
+        const socket = new TestSocket(URL);
+        await socket.identify({ auth: { token }, subscriptions: ["post.create"], library: { name: "npm:e621stream", version: "0.1.0" } });
+        expect(await socket.nothing("advisory")).toBe(true);
+        socket.send("subscribe", { subscriptions: ["post_flag.*"] });
+        await socket.next("subscribed");
+        const advisory = (await socket.next("advisory")).d as { url: string };
+        expect(advisory).toMatchObject({ id: "post-deletions", level: "info", sunset: null });
+        expect(advisory.url).toEndWith("/events#event-types");
+        socket.send("subscribe", { subscriptions: ["post_flag.create"] });
+        await socket.next("subscribed");
+        expect(await socket.nothing("advisory")).toBe(true);
+    });
+
+    test("a malformed library closes the connection", async () => {
+        const socket = new TestSocket(URL);
+        await socket.next("hello");
+        socket.send("identify", { auth: { token }, library: { name: "x" } });
+        expect(await socket.next("error")).toMatchObject({ d: { code: CloseCodes.DecodeError } });
+    });
+
     test("subscriptions that aren't a list close the connection", async () => {
         const socket = new TestSocket(URL);
         await socket.next("hello");

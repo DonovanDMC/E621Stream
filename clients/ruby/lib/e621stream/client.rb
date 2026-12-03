@@ -77,6 +77,7 @@ module E621Stream
       @last_message = T.let(0.0, Float)
       @last_error = T.let(nil, T.nilable(StreamError))
       @ready = T.let(false, T::Boolean)
+      @advised = T.let([], T::Array[String])
       @nonce = T.let(0, Integer)
       @pending_snapshots = T.let({}, T::Hash[String, [SnapshotCallback, Snapshots]])
     end
@@ -193,6 +194,7 @@ module E621Stream
         end
         identify[:client] = options.client if options.client
         identify[:cursor] = @cursor if @cursor
+        identify[:library] = { name: LIBRARY, version: VERSION }
         send_message({ op: "identify", d: identify })
       when "ready"
         @attempt = 0
@@ -216,6 +218,16 @@ module E621Stream
         emit("replay_complete", data)
       when "subscribed"
         emit("subscribed", data["subscriptions"])
+      # sent again on every connection, they're only passed on once
+      when "advisory"
+        return if @advised.include?(data["id"])
+
+        @advised << data["id"]
+        if T.must(@listeners["advisory"]).empty?
+          warn("[e621stream] #{data['message']}#{" (#{data['url']})" if data['url']}")
+        else
+          emit("advisory", data)
+        end
       when "snapshot"
         pending = @pending_snapshots[data["nonce"]]
         return unless pending

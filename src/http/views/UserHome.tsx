@@ -1,7 +1,7 @@
 import HTTPConfig from "../../config/HTTPConfig.ts";
 import { MAX_TOKEN_NAME_LENGTH } from "../../util/Constants.ts";
 
-import { STATES, Subscriptions } from "./Clients.tsx";
+import { Advisories, ClientName, STATES, Subscriptions } from "./Clients.tsx";
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
 import Time from "./partials/Time.tsx";
@@ -23,6 +23,7 @@ export default function UserHome({ clients, link, tokens }: { clients: Array<Lis
             {tokens.length === 0 ? <p>No Tokens Yet</p> : <TokenList tokens={tokens} link={link} />}
             {tokens.length < HTTPConfig.maxTokensPerUser && <CreateTokenForm />}
             <h2 class="h4 mt-5">Connections ({clients.length})</h2>
+            <Advisories clients={clients} />
             <p class="text-body-secondary">Gateway connections using your tokens or api key.</p>
             {clients.length === 0 ? <p>Nothing's connected.</p> : <ConnectionList clients={clients} tokens={tokens} />}
         </Main>
@@ -77,7 +78,7 @@ function ConnectionList({ clients, tokens }: { clients: Array<ListedClient>; tok
                 <tbody>
                     {clients.map(client => (
                         <tr>
-                            <td>{client.client === null ? <span class="text-body-secondary">unnamed</span> : <span safe>{client.client}</span>}</td>
+                            <td><ClientName client={client} /></td>
                             <td><Using auth={client.auth} tokens={tokens} /></td>
                             <td class={STATES[client.state][1]}>{STATES[client.state][0]}</td>
                             <td><Subscriptions id={client.session_id} subscriptions={client.subscriptions} /></td>

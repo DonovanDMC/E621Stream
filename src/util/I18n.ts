@@ -28,6 +28,7 @@ const en = {
             verifyFailed: "auth verification failed",
         },
         client: {
+            library: "library must have a name and a version, both strings of up to {max} characters",
             notString: "client name must be a string",
             tooLong: "client name is too long (max {max})",
         },

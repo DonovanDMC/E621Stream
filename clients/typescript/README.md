@@ -28,11 +28,13 @@ stream.on("error", err => console.error(err));
 stream.connect();
 ```
 
-Listen for an event type with `on("post.create", ...)`, or everything with `on("dispatch", ...)` (check `event.type` to narrow it). The others are `ready`, `replayComplete`, `subscribed`, `recovery`, `slowMode`, `reconnecting`, `close` and `error`.
+Listen for an event type with `on("post.create", ...)`, or everything with `on("dispatch", ...)` (check `event.type` to narrow it). The others are `ready`, `replayComplete`, `subscribed`, `recovery`, `slowMode`, `advisory`, `reconnecting`, `close` and `error`.
 
 Events have `id` (a cursor for replaying), `type`, `time` (when it happened on e621), `data` (the record as the api returns it) and sometimes `context`. See [Events](https://e621.stream/events) for what each event is, and [Context](https://e621.stream/events#context) for what's in `context`.
 
 If the server missed events and goes back for them (a [recovery](https://e621.stream/replaying#recoveries)), you get `recovery` when it starts and finishes, and the events it sends have `recovered: true`. They can be hours old, so don't assume `time` only goes up.
+
+`advisory` is something you should know about a change, like an event type that's been replaced, see [Advisories](https://e621.stream/#advisories). You get each once. If nothing listens for them they're printed with `console.warn`.
 
 When e621 is responding slow the server can poll it slower for a while. `slowMode` says when that's turned on or off (and `ready.slow_mode` if it's on when you connect), events just arrive later than usual.
 

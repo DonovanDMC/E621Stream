@@ -69,6 +69,7 @@ const VALUES: Record<string, () => string> = {
     nonce_limit: () => String(GATEWAY_NONCE_LIMIT),
     private_poll: () => String(Math.round(GatewayConfig.privatePollInterval / 1000)),
     protocol_version: () => String(PROTOCOL_VERSION),
+    public_url: () => Config.publicURL,
     protocol_versions: () => SUPPORTED_PROTOCOL_VERSIONS.join(", "),
     replay,
     snapshot_chunk: () => GatewayConfig.snapshotChunkSize.toLocaleString("en-US"),
