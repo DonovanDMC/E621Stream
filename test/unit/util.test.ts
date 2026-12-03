@@ -30,7 +30,7 @@ test("fingerprints", () => {
 
 test("returnPath only allows paths on the site", () => {
     expect(returnPath("/admin?x=1")).toBe("/admin?x=1");
-    for (const value of ["//evil.test", "/\\evil.test", "https://evil.test", "admin", null, undefined]) expect(returnPath(value)).toBe("/user");
+    for (const value of ["//evil.test", "/\\evil.test", "https://evil.test", "admin", null, undefined]) expect(returnPath(value)).toBe("/me");
     expect(returnPath(null, "/")).toBe("/");
 });
 

@@ -4,6 +4,7 @@ import { MAX_TOKEN_NAME_LENGTH } from "../../util/Constants.ts";
 import { Advisories, ClientName, STATES, Subscriptions } from "./Clients.tsx";
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
+import Live from "./partials/Live.tsx";
 import Time from "./partials/Time.tsx";
 
 import type GatewayToken from "../../db/models/GatewayToken.ts";
@@ -12,7 +13,7 @@ import type { ListedClient } from "../../gateway/presence.ts";
 
 export default function UserHome({ clients, link, tokens }: { clients: Array<ListedClient>; link: OAuthLink | null; tokens: Array<GatewayToken> }): JSX.Element {
     return (
-        <Main title="User Home" styles={["pages/clients"]}>
+        <Main title="Me" scripts={["live"]} styles={["pages/clients"]}>
             <h2 class="h4 mt-4">Tokens ({tokens.length}/{HTTPConfig.maxTokensPerUser})</h2>
             <p class="text-body-secondary">
                 Send in <code>identify</code> as <code>{"auth: { token }"}</code>, or as an <code>Authorization: Bearer</code> header when connecting.<br />
@@ -22,10 +23,12 @@ export default function UserHome({ clients, link, tokens }: { clients: Array<Lis
             <hr />
             {tokens.length === 0 ? <p>No Tokens Yet</p> : <TokenList tokens={tokens} link={link} />}
             {tokens.length < HTTPConfig.maxTokensPerUser && <CreateTokenForm />}
-            <h2 class="h4 mt-5">Connections ({clients.length})</h2>
-            <Advisories clients={clients} />
-            <p class="text-body-secondary">Gateway connections using your tokens or api key.</p>
-            {clients.length === 0 ? <p>Nothing's connected.</p> : <ConnectionList clients={clients} tokens={tokens} />}
+            <Live id="connections" seconds={10}>
+                <h2 class="h4 mt-5">Connections ({clients.length})</h2>
+                <Advisories clients={clients} />
+                <p class="text-body-secondary">Gateway connections using your tokens or api key.</p>
+                {clients.length === 0 ? <p>Nothing's connected.</p> : <ConnectionList clients={clients} tokens={tokens} />}
+            </Live>
         </Main>
     );
 }
@@ -116,7 +119,7 @@ function CreateTokenForm(): JSX.Element {
 function MissingFullAccess(): JSX.Element {
     return (
         <p class="text-warning">
-            Your oauth login did not include the full scope, so you cannot enable private events. Click <a href="/user/login/oauth?purpose=upgrade&return=%2Fuser">here</a> to authorize the full scope.
+            Your oauth login did not include the full scope, so you cannot enable private events. Click <a href="/user/login/oauth?purpose=upgrade&return=%2Fme">here</a> to authorize the full scope.
         </p>
     );
 }
@@ -124,7 +127,7 @@ function MissingFullAccess(): JSX.Element {
 function RemoveFullAccess(): JSX.Element {
     return (
         <p class="">
-            Your oauth login included the full scope. Click <a href="/user/login/oauth?purpose=downgrade&return=%2Fuser">here</a> to downgrade to normal authorization (disables private events).
+            Your oauth login included the full scope. Click <a href="/user/login/oauth?purpose=downgrade&return=%2Fme">here</a> to downgrade to normal authorization (disables private events).
         </p>
     );
 }

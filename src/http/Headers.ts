@@ -3,7 +3,7 @@ import type { AnyPathMiddleware } from "@yiffy/bun-router";
 // open to other sites, so browser clients can read them
 const PUBLIC_JSON = ["/info", "/health", "/stats", "/stats.json", "/status.json"];
 // logged in pages, nothing should keep a copy or index them
-const PRIVATE_PREFIXES = ["/admin", "/user"];
+const PRIVATE_PREFIXES = ["/admin", "/me", "/user"];
 
 const isPrivate = (path: string): boolean => PRIVATE_PREFIXES.some(prefix => path === prefix || path.startsWith(`${prefix}/`));
 

@@ -76,7 +76,7 @@ export function genSessionID(): string {
 
 const LOCAL = "http://localhost";
 /** Only paths on this site, anything else gives `fallback` */
-export function returnPath(value: string | null | undefined, fallback = "/user"): string {
+export function returnPath(value: string | null | undefined, fallback = "/me"): string {
     if (!value?.startsWith("/")) return fallback;
     const url = new URL(value, LOCAL);
     // stops //host and /\host leaving the site

@@ -1,5 +1,6 @@
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
+import Live from "./partials/Live.tsx";
 import Time from "./partials/Time.tsx";
 
 import type { PostCountCheck, PostCountStatus } from "../../ingester/postCount.ts";
@@ -38,62 +39,64 @@ export default function Health({ health }: { health: HealthData }): JSX.Element 
     const { egress, events, feeds, latency, posts, routes, services } = health;
     const failingRoutes = Object.entries(routes).filter(([, state]) => state.failing);
     return (
-        <Main title="Health">
-            <h1 class="h3">Health</h1>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle">
-                    <tbody>
-                        <Check label="Postgres" ok={services.postgres.ok}>{services.postgres.ok ? `${services.postgres.ms}ms` : <span safe>{services.postgres.error}</span>}</Check>
-                        <Check label="Redis" ok={services.redis.ok}>{services.redis.ok ? `${services.redis.ms}ms` : <span safe>{services.redis.error}</span>}</Check>
-                        <Check label="Ingester" ok={health.ingester.started_at !== null && feeds.stale.length === 0}>
-                            <>
-                                {health.ingester.version === null ? "never started" : <>running <code safe>{health.ingester.version}</code> since <Time date={health.ingester.started_at === null ? null : new Date(health.ingester.started_at)} /></>}
-                                {feeds.stale.length !== 0 && <div class="text-danger">not polling: {feeds.stale.map(feed => <><code safe>{feed.name}</code> (last <Time date={feed.since === null ? null : new Date(feed.since)} />) </>)}</div>}
-                            </>
-                        </Check>
-                        <Check label="Feeds" ok={feeds.failing.length === 0}>
-                            <>
-                                {num(feeds.total - feeds.failing.length)}/{num(feeds.total)} ok{feeds.paused.length !== 0 && <>, paused: {feeds.paused.map(name => <code safe>{name}</code>)}</>}
-                                {feeds.failing.map(feed => <div class="small text-danger"><code safe>{feed.name}</code>: <span safe>{feed.error}</span></div>)}
-                            </>
-                        </Check>
-                        <Check label="Egress" ok={egress.length === 0 ? null : egress.every(proxy => proxy.ok)}>
-                            {egress.length === 0 ? "none, requests go straight to e621" : (
+        <Main title="Health" scripts={["live"]}>
+            <Live id="health" seconds={15}>
+                <h1 class="h3">Health</h1>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle">
+                        <tbody>
+                            <Check label="Postgres" ok={services.postgres.ok}>{services.postgres.ok ? `${services.postgres.ms}ms` : <span safe>{services.postgres.error}</span>}</Check>
+                            <Check label="Redis" ok={services.redis.ok}>{services.redis.ok ? `${services.redis.ms}ms` : <span safe>{services.redis.error}</span>}</Check>
+                            <Check label="Ingester" ok={health.ingester.started_at !== null && feeds.stale.length === 0}>
                                 <>
-                                    {egress.map(proxy => (
-                                        <div>
-                                            <code safe>{proxy.name}</code>{" "}
-                                            {proxy.ok ? `up ${uptime(proxy.uptime)}, ${num(proxy.tunnels)} tunnel(s) open` : <span class="text-danger" safe>{`unreachable: ${proxy.error}`}</span>}
-                                        </div>
-                                    ))}
+                                    {health.ingester.version === null ? "never started" : <>running <code safe>{health.ingester.version}</code> since <Time date={health.ingester.started_at === null ? null : new Date(health.ingester.started_at)} /></>}
+                                    {feeds.stale.length !== 0 && <div class="text-danger">not polling: {feeds.stale.map(feed => <><code safe>{feed.name}</code> (last <Time date={feed.since === null ? null : new Date(feed.since)} />) </>)}</div>}
                                 </>
-                            )}
-                        </Check>
-                        <Check label="e621 routes" ok={failingRoutes.length === 0}>
-                            {failingRoutes.length === 0 ? `${Object.keys(routes).length} known, none failing` : <>failing: {failingRoutes.map(([name, state]) => <><code safe>{name}</code> since <Time date={new Date(state.since)} /> </>)}</>}
-                        </Check>
-                        <Check label="e621 latency" ok={latency === null ? null : !latency.elevated}>
-                            {latency === null ? "not measured yet" : `${latency.p50}ms median, ${latency.p90}ms p90 over ${num(latency.requests)} requests, ${num(latency.failed)} failed${latency.elevated ? " (elevated)" : ""}`}
-                        </Check>
-                        <Check label="Recovery" ok={null}>{health.recovery === null ? "none running" : <>running <code safe>{health.recovery.id}</code></>}</Check>
-                        <Check label="Status log" ok={health.open_status === 0}>{health.open_status === 0 ? "nothing open" : <a href="/admin/status?incomplete=1">{num(health.open_status)} open</a>}</Check>
-                        <Check label="Gateway" ok={null}>{`${num(health.gateway.connections)} connection(s)`}</Check>
-                        <Check label="Event history" ok={null}>
-                            <>{num(events.stored)} events, from <Time date={events.oldest_at === null ? null : new Date(events.oldest_at)} />, last <Time date={events.last_event_at === null ? null : new Date(events.last_event_at)} /> (<a href="/admin/shards">shards</a>)</>
-                        </Check>
-                        <Check label="Posts" ok={null}>
-                            <>{posts.stored === null ? "not counted yet" : <>{num(posts.stored)} stored{posts.destroyed ? <> and {num(posts.destroyed)} destroyed</> : ""}, counted <Time date={posts.counted_at === null ? null : new Date(posts.counted_at)} /></>}{posts.newest_id !== null && <>, newest <code>{posts.newest_id}</code></>}</>
-                        </Check>
-                    </tbody>
-                </table>
-            </div>
+                            </Check>
+                            <Check label="Feeds" ok={feeds.failing.length === 0}>
+                                <>
+                                    {num(feeds.total - feeds.failing.length)}/{num(feeds.total)} ok{feeds.paused.length !== 0 && <>, paused: {feeds.paused.map(name => <code safe>{name}</code>)}</>}
+                                    {feeds.failing.map(feed => <div class="small text-danger"><code safe>{feed.name}</code>: <span safe>{feed.error}</span></div>)}
+                                </>
+                            </Check>
+                            <Check label="Egress" ok={egress.length === 0 ? null : egress.every(proxy => proxy.ok)}>
+                                {egress.length === 0 ? "none, requests go straight to e621" : (
+                                    <>
+                                        {egress.map(proxy => (
+                                            <div>
+                                                <code safe>{proxy.name}</code>{" "}
+                                                {proxy.ok ? `up ${uptime(proxy.uptime)}, ${num(proxy.tunnels)} tunnel(s) open` : <span class="text-danger" safe>{`unreachable: ${proxy.error}`}</span>}
+                                            </div>
+                                        ))}
+                                    </>
+                                )}
+                            </Check>
+                            <Check label="e621 routes" ok={failingRoutes.length === 0}>
+                                {failingRoutes.length === 0 ? `${Object.keys(routes).length} known, none failing` : <>failing: {failingRoutes.map(([name, state]) => <><code safe>{name}</code> since <Time date={new Date(state.since)} /> </>)}</>}
+                            </Check>
+                            <Check label="e621 latency" ok={latency === null ? null : !latency.elevated}>
+                                {latency === null ? "not measured yet" : `${latency.p50}ms median, ${latency.p90}ms p90 over ${num(latency.requests)} requests, ${num(latency.failed)} failed${latency.elevated ? " (elevated)" : ""}`}
+                            </Check>
+                            <Check label="Recovery" ok={null}>{health.recovery === null ? "none running" : <>running <code safe>{health.recovery.id}</code></>}</Check>
+                            <Check label="Status log" ok={health.open_status === 0}>{health.open_status === 0 ? "nothing open" : <a href="/admin/status?incomplete=1">{num(health.open_status)} open</a>}</Check>
+                            <Check label="Gateway" ok={null}>{`${num(health.gateway.connections)} connection(s)`}</Check>
+                            <Check label="Event history" ok={null}>
+                                <>{num(events.stored)} events, from <Time date={events.oldest_at === null ? null : new Date(events.oldest_at)} />, last <Time date={events.last_event_at === null ? null : new Date(events.last_event_at)} /> (<a href="/admin/shards">shards</a>)</>
+                            </Check>
+                            <Check label="Posts" ok={null}>
+                                <>{posts.stored === null ? "not counted yet" : <>{num(posts.stored)} stored{posts.destroyed ? <> and {num(posts.destroyed)} destroyed</> : ""}, counted <Time date={posts.counted_at === null ? null : new Date(posts.counted_at)} /></>}{posts.newest_id !== null && <>, newest <code>{posts.newest_id}</code></>}</>
+                            </Check>
+                        </tbody>
+                    </table>
+                </div>
 
-            <h2 class="h4 mt-4">Post Count</h2>
-            <p class="text-body-secondary">
-                Counts every post on e621 in ranges of ids and compares them with what's stored. Ranges that don't match are split until the posts in them can be listed, to find which ones.
-                It runs on the ingester's background share of requests, so it can take a while.
-            </p>
-            <PostCount check={health.post_count} />
+                <h2 class="h4 mt-4">Post Count</h2>
+                <p class="text-body-secondary">
+                    Counts every post on e621 in ranges of ids and compares them with what's stored. Ranges that don't match are split until the posts in them can be listed, to find which ones.
+                    It runs on the ingester's background share of requests, so it can take a while.
+                </p>
+                <PostCount check={health.post_count} />
+            </Live>
         </Main>
     );
 }

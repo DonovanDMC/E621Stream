@@ -9,6 +9,7 @@ import { MESSAGE_LIMIT_MAX, MESSAGE_LIMIT_MIN, SLOW_MODE_DEFAULT_SCALE, SLOW_MOD
 
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
+import Live from "./partials/Live.tsx";
 import Time from "./partials/Time.tsx";
 import { ExpireButton } from "./Shards.tsx";
 
@@ -45,44 +46,46 @@ const RECOVERY_CLASSES = {
 
 export default function Admin({ expired, feedControls, feedHealth, limited, names, openStatus, recovery, slowMode, staff, viewer }: AdminProps): JSX.Element {
     return (
-        <Main title="Admin" styles={["pages/admin"]}>
-            <h1 class="h3">Admin</h1>
-            {openStatus !== 0 && <p class="text-warning">{openStatus} status entr{openStatus === 1 ? "y needs" : "ies need"} looking at, see the <a href="/admin/status?incomplete=1">status log</a>.</p>}
+        <Main title="Admin" scripts={["live"]} styles={["pages/admin"]}>
+            <Live id="admin" seconds={15}>
+                <h1 class="h3">Admin</h1>
+                {openStatus !== 0 && <p class="text-warning">{openStatus} status entr{openStatus === 1 ? "y needs" : "ies need"} looking at, see the <a href="/admin/status?incomplete=1">status log</a>.</p>}
 
-            <h2 class="h4 mt-4">Admins ({staff.length})</h2>
-            <p class="text-body-secondary">{viewer.is("owner") ? <>Owners can only be changed with <code>e621stream promote</code>.</> : "Only owners can add or remove admins."}</p>
-            {viewer.is("owner") && <AddAdminForm />}
-            <StaffList names={names} owner={viewer.is("owner")} staff={staff} />
+                <h2 class="h4 mt-4">Admins ({staff.length})</h2>
+                <p class="text-body-secondary">{viewer.is("owner") ? <>Owners can only be changed with <code>e621stream promote</code>.</> : "Only owners can add or remove admins."}</p>
+                {viewer.is("owner") && <AddAdminForm />}
+                <StaffList names={names} owner={viewer.is("owner")} staff={staff} />
 
-            <h2 class="h4 mt-4" id="message-limits">Message Limits</h2>
-            <p class="text-body-secondary">How many messages someone can send the gateway a minute, everyone else gets {GatewayConfig.maxMessagesPerMinute}. Leave it empty to go back to that.</p>
-            <MessageLimitForm />
-            {limited.length === 0 ? <p>Everyone has the default.</p> : <MessageLimitList limited={limited} names={names} />}
+                <h2 class="h4 mt-4" id="message-limits">Message Limits</h2>
+                <p class="text-body-secondary">How many messages someone can send the gateway a minute, everyone else gets {GatewayConfig.maxMessagesPerMinute}. Leave it empty to go back to that.</p>
+                <MessageLimitForm />
+                {limited.length === 0 ? <p>Everyone has the default.</p> : <MessageLimitList limited={limited} names={names} />}
 
-            <h2 class="h4 mt-4">Slow Mode</h2>
-            <p class="text-body-secondary">Polls every feed slower for when e621 is responding slowly, without a redeploy.</p>
-            <SlowModeSection slowMode={slowMode} />
+                <h2 class="h4 mt-4">Slow Mode</h2>
+                <p class="text-body-secondary">Polls every feed slower for when e621 is responding slowly, without a redeploy.</p>
+                <SlowModeSection slowMode={slowMode} />
 
-            <h2 class="h4 mt-4" id="feeds">Feeds ({FEED_SOURCES.length})</h2>
-            <p class="text-body-secondary">
-                Paused feeds send nothing until they're resumed, what they missed can be recovered after.
-                Slowing one down stacks with slow mode.
-            </p>
-            <FeedList controls={feedControls} health={feedHealth} recovering={isActive(recovery)} />
+                <h2 class="h4 mt-4" id="feeds">Feeds ({FEED_SOURCES.length})</h2>
+                <p class="text-body-secondary">
+                    Paused feeds send nothing until they're resumed, what they missed can be recovered after.
+                    Slowing one down stacks with slow mode.
+                </p>
+                <FeedList controls={feedControls} health={feedHealth} recovering={isActive(recovery)} />
 
-            <h2 class="h4 mt-4">Recovery</h2>
-            <p class="text-body-secondary">
-                Re-fetches a window of time the ingester missed, and sends what wasn't sent the first time as <code>recovered</code> events.
-                Pick only the sources that actually missed things, the id based ones can only tell what was sent from what's still in the stream.
-            </p>
-            <RecoverySection recovery={recovery} />
+                <h2 class="h4 mt-4">Recovery</h2>
+                <p class="text-body-secondary">
+                    Re-fetches a window of time the ingester missed, and sends what wasn't sent the first time as <code>recovered</code> events.
+                    Pick only the sources that actually missed things, the id based ones can only tell what was sent from what's still in the stream.
+                </p>
+                <RecoverySection recovery={recovery} />
 
-            <h2 class="h4 mt-4">Event History</h2>
-            <p class="text-body-secondary">
-                Hours of events older than {Config.replayPeriod} hours are dropped once a day, next at <Time date={nextExpiry()} />.
-                See them on the <a href="/admin/shards">shards</a> page.
-            </p>
-            <ExpireButton expired={expired} returnTo="/admin" />
+                <h2 class="h4 mt-4">Event History</h2>
+                <p class="text-body-secondary">
+                    Hours of events older than {Config.replayPeriod} hours are dropped once a day, next at <Time date={nextExpiry()} />.
+                    See them on the <a href="/admin/shards">shards</a> page.
+                </p>
+                <ExpireButton expired={expired} returnTo="/admin" />
+            </Live>
         </Main>
     );
 }

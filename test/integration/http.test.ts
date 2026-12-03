@@ -73,7 +73,7 @@ describe("pages", () => {
 });
 
 describe("logged in pages", () => {
-    for (const path of ["/user", "/admin", "/admin/clients", "/admin/bans", "/admin/database", "/admin/status", "/admin/shards", "/admin/health"]) {
+    for (const path of ["/me", "/admin", "/admin/clients", "/admin/bans", "/admin/database", "/admin/status", "/admin/shards", "/admin/health"]) {
         test(`${path} sends you to log in, and isn't cached`, async () => {
             const res = await get(path);
             expect(res.status).toBeGreaterThanOrEqual(300);

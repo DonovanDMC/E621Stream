@@ -9,7 +9,7 @@ interface NavLink { exact?: boolean; href: string; paths?: Array<string>; text: 
 
 function links(user: User | null): Array<NavLink> {
     const list: Array<NavLink> = [{ href: "/", paths: DOCS.map(doc => doc.href), text: "Docs" }, { href: "/status", text: "Status" }];
-    if (user) list.push({ href: "/user", text: "Tokens" });
+    if (user) list.push({ href: "/me", text: "Me" });
     if (user?.is("admin")) list.push({ href: "/admin", exact: true, text: "Admin" }, { href: "/admin/clients", text: "Clients" }, { href: "/admin/bans", text: "Bans" }, { href: "/admin/status", text: "Status Log" }, { href: "/admin/shards", text: "Shards" }, { href: "/admin/health", text: "Health" }, { href: "/admin/database", text: "Database" });
     return list;
 }
@@ -43,7 +43,7 @@ export default async function Nav(): Promise<string> {
                                     <button type="submit" class="btn btn-sm btn-outline-secondary">Log out</button>
                                 </form>
                             )
-                        : <a class="btn btn-sm btn-primary" href={`/user/login?return=${encodeURIComponent(path || "/user")}`}>Log in</a>}
+                        : <a class="btn btn-sm btn-primary" href={`/user/login?return=${encodeURIComponent(path || "/me")}`}>Log in</a>}
                 </div>
             </div>
         </nav>

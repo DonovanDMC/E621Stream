@@ -15,7 +15,7 @@ import Login from "../views/Login.tsx";
 import UserHome from "../views/UserHome.tsx";
 import { render } from "../Views.ts";
 
-Router.new("/user", "GET")
+Router.new("/me", "GET")
     .use(loginRequired())
     .handle(async (req) => {
         const [tokens, link, clients] = await Promise.all([GatewayToken.where({ user_id: req.user.id }), OAuthLink.findBy({ user_id: req.user.id }), listClients()]);
@@ -57,12 +57,12 @@ Router.new("/user/tokens", "POST")
     }))
     .handle(async (req) => {
         const tokenCount = await GatewayToken.count({ user_id: req.user.id });
-        if (tokenCount >= HTTPConfig.maxTokensPerUser) return flashWithRedirect("/user", "error", I18n.t("web.tooManyTokens"));
+        if (tokenCount >= HTTPConfig.maxTokensPerUser) return flashWithRedirect("/me", "error", I18n.t("web.tooManyTokens"));
         const { gatewayToken, token } = await GatewayToken.generate({
             user_id: req.user.id,
             name: req.parsedBody.name,
         });
-        return flashWithRedirect("/user", "success", I18n.t("web.success.tokenCreated", { name: gatewayToken.name, token }));
+        return flashWithRedirect("/me", "success", I18n.t("web.success.tokenCreated", { name: gatewayToken.name, token }));
     });
 
 Router.new("/user/tokens/delete")
@@ -78,11 +78,11 @@ Router.new("/user/tokens/delete")
     }))
     .handle(async (req) => {
         const token = await GatewayToken.findBy({ user_id: req.user.id, id: req.parsedBody.id });
-        if (!token) return flashWithRedirect("/user", "error", I18n.t("web.tokenNotFound"));
+        if (!token) return flashWithRedirect("/me", "error", I18n.t("web.tokenNotFound"));
         await token.destroy();
         // the sessions using it fail the recheck and are closed
         await recheckToken(token.fingerprint);
-        return flashWithRedirect("/user", "success", I18n.t("web.success.tokenDeleted"));
+        return flashWithRedirect("/me", "success", I18n.t("web.success.tokenDeleted"));
     });
 
 Router.new("/user/tokens/toggle-private-events")
@@ -98,11 +98,11 @@ Router.new("/user/tokens/toggle-private-events")
     }))
     .handle(async (req) => {
         const token = await GatewayToken.findBy({ user_id: req.user.id, id: req.parsedBody.id });
-        if (!token) return flashWithRedirect("/user", "warning", I18n.t("web.tokenNotFound"));
+        if (!token) return flashWithRedirect("/me", "warning", I18n.t("web.tokenNotFound"));
         const link = await OAuthLink.findBy({ user_id: req.user.id });
-        if (!link?.full) return flashWithRedirect("/user", "error", I18n.t("web.notFullAccess"));
+        if (!link?.full) return flashWithRedirect("/me", "error", I18n.t("web.notFullAccess"));
         await token.update({ private_events: !token.private_events });
         // turning them off closes sessions that were using them
         await recheckToken(token.fingerprint);
-        return flashWithRedirect("/user", "success", I18n.t("web.success.tokenUpdated"));
+        return flashWithRedirect("/me", "success", I18n.t("web.success.tokenUpdated"));
     });

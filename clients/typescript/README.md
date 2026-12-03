@@ -42,7 +42,7 @@ When e621 is responding slow the server can poll it slower for a while. `slowMod
 | Option | Type | Default | Description |
 |:---:|:---:|:---:|:---:|
 | `subscriptions` | Array | | what to subscribe to, `stream.subscribe([...])` changes it later |
-| `auth` | Object | None | `{ token }` from [your tokens](https://e621.stream/user), or `{ username, apiKey }` |
+| `auth` | Object | None | `{ token }` from [your tokens](https://e621.stream/me), or `{ username, apiKey }` |
 | `cursor` | String \| Number | None | an event id or ms timestamp to replay from, `stream.cursor` is the last event you got |
 | `reconnect` | Boolean | `true` | reconnect when the connection drops (not after things like bad credentials) |
 | `client` | String | None | shown in the server's logs |

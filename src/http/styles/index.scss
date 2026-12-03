@@ -25,3 +25,8 @@ main {
         vertical-align: top;
     }
 }
+
+// custom elements are inline, live sections hold whole blocks of the page
+turbo-frame {
+    display: block;
+}

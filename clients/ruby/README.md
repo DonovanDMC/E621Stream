@@ -21,7 +21,7 @@ client.on(:error) { |error| warn(error.message) }
 client.run
 ```
 
-Make a token on [your tokens page](https://e621.stream/user), or pass `username:` & `api_key:` instead.
+Make a token on the [Me page](https://e621.stream/me), or pass `username:` & `api_key:` instead.
 
 `run` blocks, unless you're already in a reactor, then it runs as a task and `client.close` stops it.
 

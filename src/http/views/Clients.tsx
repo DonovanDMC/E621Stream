@@ -3,6 +3,7 @@ import { ADVISORIES, describeAdvisory } from "../../gateway/advisories.ts";
 
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
+import Live from "./partials/Live.tsx";
 import Time from "./partials/Time.tsx";
 
 import type { ListedClient } from "../../gateway/presence.ts";
@@ -24,11 +25,13 @@ export interface ClientsProps {
 
 export default function Clients({ admins, clients }: ClientsProps): JSX.Element {
     return (
-        <Main title="Clients" styles={["pages/clients"]}>
-            <h1 class="h3">Clients ({clients.length})</h1>
-            <p class="text-body-secondary">Everyone connected to every gateway. Dropped clients can still reconnect, ban them to stop that.</p>
-            <AdvisoryCounts clients={clients} />
-            {clients.length === 0 ? <p>Nobody's connected.</p> : <ClientList admins={admins} clients={clients} />}
+        <Main title="Clients" scripts={["live"]} styles={["pages/clients"]}>
+            <Live id="clients" seconds={10}>
+                <h1 class="h3">Clients ({clients.length})</h1>
+                <p class="text-body-secondary">Everyone connected to every gateway. Dropped clients can still reconnect, ban them to stop that.</p>
+                <AdvisoryCounts clients={clients} />
+                {clients.length === 0 ? <p>Nobody's connected.</p> : <ClientList admins={admins} clients={clients} />}
+            </Live>
         </Main>
     );
 }

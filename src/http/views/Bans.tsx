@@ -2,17 +2,20 @@ import { MAX_BAN_REASON_LENGTH } from "../../util/Constants.ts";
 
 import Main from "./layouts/Main.tsx";
 import FormButton from "./partials/FormButton.tsx";
+import Live from "./partials/Live.tsx";
 import Time from "./partials/Time.tsx";
 
 import type { Ban } from "../../gateway/management.ts";
 
 export default function Bans({ bans }: { bans: Array<Ban> }): JSX.Element {
     return (
-        <Main title="Bans">
-            <h1 class="h3">Bans ({bans.length})</h1>
-            <p class="text-body-secondary">Banned users can't connect to the gateway, and banning someone drops the connections they have.</p>
-            <BanForm />
-            {bans.length === 0 ? <p>Nobody's banned.</p> : <BanList bans={bans} />}
+        <Main title="Bans" scripts={["live"]}>
+            <Live id="bans" seconds={30}>
+                <h1 class="h3">Bans ({bans.length})</h1>
+                <p class="text-body-secondary">Banned users can't connect to the gateway, and banning someone drops the connections they have.</p>
+                <BanForm />
+                {bans.length === 0 ? <p>Nobody's banned.</p> : <BanList bans={bans} />}
+            </Live>
         </Main>
     );
 }

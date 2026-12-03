@@ -44,7 +44,7 @@ ws.onmessage = ({ data }) => {
 
 {{auth_required}} There's two ways to authenticate:
 
-- **A token.** Log in on the [Tokens](/user) page with your e621 account and make one there, then send `auth: { token }` in `identify`, or an `Authorization: Bearer <token>` header when connecting. You can have a few, with names, and delete them whenever. Deleting one disconnects anything using it.
+- **A token.** Log in on the [Me](/me) page with your e621 account and make one there, then send `auth: { token }` in `identify`, or an `Authorization: Bearer <token>` header when connecting. You can have a few, with names, and delete them whenever. Deleting one disconnects anything using it.
 - **An api key.** From Account > Manage API Access on e621. Send `auth: { username, api_key }` in `identify`, or an `Authorization: Basic base64(username:api_key)` header (the same as e621). They're checked against e621 and cached for {{auth_cache}} minutes.
 
 Banned accounts can't connect. Credentials are checked again every minute, and you'll be disconnected with `4011` if they stop working.
@@ -90,7 +90,7 @@ New ops, fields, event types and close codes can be added without a version bump
 
 ### Advisories
 
-Something you should know about a change, like an event type that's been replaced, or a version of your library with a bug. Each is sent once, right after `ready` if it applies to you, or after `subscribed` if new subscriptions make one apply. They're also listed in `/info`, and shown on the [Tokens](/user) page next to your connections.
+Something you should know about a change, like an event type that's been replaced, or a version of your library with a bug. Each is sent once, right after `ready` if it applies to you, or after `subscribed` if new subscriptions make one apply. They're also listed in `/info`, and shown on the [Me](/me) page next to your connections.
 
 ```json
 {"op":"advisory","t":1796179000000,"d":{"id":"post-deletions","level":"info","audience":"subscribed to post_flag events","message":"e621 moved deletions out of post flags, ...","url":"{{public_url}}/events#event-types","sunset":null}}

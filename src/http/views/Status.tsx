@@ -1,6 +1,7 @@
 import { REPOSITORY_URL, type BackfillProgress, type NamedFeed, type StatusData } from "../Status.ts";
 
 import Main from "./layouts/Main.tsx";
+import Live from "./partials/Live.tsx";
 import Pager from "./partials/Pager.tsx";
 import StatusLog from "./partials/StatusLog.tsx";
 import Time from "./partials/Time.tsx";
@@ -35,8 +36,8 @@ export default function Status({ data }: { data: StatusData }): JSX.Element {
     const { events, requests } = data;
     const backfilling = data.backfill.some(source => source.status !== "done");
     return (
-        <Main title="Status" scripts={["pages/status"]} styles={["pages/status"]}>
-            <div id="status">
+        <Main title="Status" scripts={["live"]} styles={["pages/status"]}>
+            <Live id="status" seconds={15}>
                 {data.recovery?.active && <RecoveryNotice recovery={data.recovery} />}
                 <h1 class="h3">E621Stream Status</h1>
                 {data.ingester.slow_poll_scale !== null && <p class="text-info">e621 is responding slowly, so every feed is polled {data.ingester.slow_poll_scale}x slower for now.</p>}
@@ -122,11 +123,11 @@ export default function Status({ data }: { data: StatusData }): JSX.Element {
 
                 <footer class="mt-4 small text-body-secondary">
                     {data.tracking_since && <>Counting since <Time date={new Date(data.tracking_since)} />. </>}
-                    Ingester up since {ago(data.ingester.started_at)}. Updated <Time date={new Date(data.generated_at)} />, refreshes every 15 seconds. <a href="/status.json">JSON</a>
+                    Ingester up since {ago(data.ingester.started_at)}. Updated <Time date={new Date(data.generated_at)} />. Refreshes every 15 seconds. <a href="/status.json">JSON</a>
                     <br />
                     <Versions http={data.version} ingester={data.ingester.version} />
                 </footer>
-            </div>
+            </Live>
         </Main>
     );
 }

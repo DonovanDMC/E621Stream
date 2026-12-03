@@ -7,6 +7,8 @@ const result = await Bun.build({
     // keeps subfolders in the output names
     root: dir,
     target: "browser",
+    // they're plain scripts sharing one global scope, bootstrap and turbo both have a top level Config
+    format: "iife",
     minify: Bun.env.NODE_ENV === "production",
     sourcemap: Bun.env.NODE_ENV === "production" ? "none" : "inline",
 });

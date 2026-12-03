@@ -30,6 +30,8 @@
   },
   "dependencies": {
     "@fastify/busboy": "^3.2.6",
+    "@hotwired/stimulus": "3.2.2",
+    "@hotwired/turbo": "8.0.23",
     "@kitajs/html": "^4.2.13",
     "@kitajs/ts-html-plugin": "^4.1.4",
     "@types/bootstrap": "^5.2.11",
@@ -48,6 +50,7 @@
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^6.0.1",
     "@types/bun": "^1.3.1",
+    "@types/hotwired__turbo": "8.0.16",
     "@types/node": "^26.6.6",
     "@uwu-codes/eslint-config": "^2.1.0",
     "eslint": "^10.15.0",
