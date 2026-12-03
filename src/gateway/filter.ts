@@ -586,6 +586,20 @@ const FilterMap: { [K in keyof EventTypeDataMap]: (data: EventTypeDataMap[K], fi
         if (filterDoesNotMatch(filter.post_ids, data.post_id)) return false;
         return true;
     },
+    "post_deletion.create": (data, filter) => {
+        if (otherFiltersUsed(filter, ["ids", "post_ids", "creator_ids"])) return false;
+        if (filterDoesNotMatch(filter.ids, data.id)) return false;
+        if (filterDoesNotMatch(filter.post_ids, data.post_id)) return false;
+        if (filterDoesNotMatch(filter.creator_ids, data.deleter_id)) return false;
+        return true;
+    },
+    "post_deletion.update": (data, filter, context) => {
+        if (otherFiltersUsed(filter, ["ids", "post_ids", "updater_ids"])) return false;
+        if (filterDoesNotMatch(filter.ids, data.id)) return false;
+        if (filterDoesNotMatch(filter.post_ids, data.post_id)) return false;
+        if (filterDoesNotMatch(filter.updater_ids, context.updater_id)) return false;
+        return true;
+    },
     "post_event.create": (data, filter) => {
         if (otherFiltersUsed(filter, ["ids", "actions", "post_ids", "creator_ids"])) return false;
         if (filterDoesNotMatch(filter.ids, data.id)) return false;

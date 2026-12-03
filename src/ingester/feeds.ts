@@ -52,6 +52,7 @@ export const FEEDS: Array<FeedSource> = [
     feed({ name: "forum_posts", snapshot: "forum_post", event: "forum_post.create", intervalMS: 30_000, search: page => e621.forumPosts.search(page) }),
     feed({ name: "forum_topics", snapshot: "forum_topic", event: "forum_topic.create", intervalMS: 60_000, search: page => e621.forumTopics.search(page) }),
     feed({ name: "post_flags", snapshot: "post_flag", event: "post_flag.create", intervalMS: 30_000, search: page => e621.postFlags.search(page) }),
+    feed({ name: "post_deletions", snapshot: "post_deletion", event: "post_deletion.create", intervalMS: 30_000, search: page => e621.postDeletions.search(page) }),
     feed({ name: "post_replacements", snapshot: "post_replacement", event: "post_replacement.create", intervalMS: 60_000, search: page => e621.postReplacements.search(page) }),
     feed({ name: "note_versions", event: "note_version.create", intervalMS: 60_000, search: page => e621.noteVersions.search(page), extra: noteVersionExtra }),
     feed({ name: "pool_versions", event: "pool_version.create", intervalMS: 30_000, search: page => e621.poolVersions.search(page), extra: poolVersionExtra }),

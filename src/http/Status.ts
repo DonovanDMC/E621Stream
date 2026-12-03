@@ -34,6 +34,7 @@ const MODELS = [
     { resource: "forum_topic", label: "Forum topics", newest: "forum_topics", feeds: ["forum_topics", "forum_topic_updates"] },
     { resource: "post_set", label: "Post sets", newest: "post_sets", feeds: ["post_sets", "post_set_updates"] },
     { resource: "post_flag", label: "Post flags", newest: "post_flags", feeds: ["post_flags", "post_flag_updates"] },
+    { resource: "post_deletion", label: "Post deletions", newest: "post_deletions", feeds: ["post_deletions", "post_deletion_updates"] },
     { resource: "post_replacement", label: "Post replacements", newest: "post_replacements", feeds: ["post_replacements", "post_replacement_updates"] },
     { resource: "takedown", label: "Takedowns", newest: "takedowns", feeds: ["takedowns", "takedown_updates"] },
     { resource: "news_update", label: "News updates", newest: "news_updates", feeds: ["news_updates", "news_update_updates"] },

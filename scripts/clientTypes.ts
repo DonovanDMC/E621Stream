@@ -17,12 +17,20 @@ function parse(path: string): ts.SourceFile {
     return ts.createSourceFile(path, ts.sys.readFile(path)!, ts.ScriptTarget.Latest, true);
 }
 
-function declarations(source: ts.SourceFile): Map<string, ts.InterfaceDeclaration | ts.TypeAliasDeclaration> {
-    const found = new Map<string, ts.InterfaceDeclaration | ts.TypeAliasDeclaration>();
+type Declaration = ts.EnumDeclaration | ts.InterfaceDeclaration | ts.TypeAliasDeclaration;
+function declarations(source: ts.SourceFile): Map<string, Declaration> {
+    const found = new Map<string, Declaration>();
     source.forEachChild((node) => {
-        if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node)) found.set(node.name.text, node);
+        if (ts.isTypeAliasDeclaration(node) || ts.isInterfaceDeclaration(node) || ts.isEnumDeclaration(node)) found.set(node.name.text, node);
     });
     return found;
+}
+
+// enums are written as a union of their values, the client only has types
+function declarationText(node: Declaration, source: ts.SourceFile): string {
+    if (!ts.isEnumDeclaration(node)) return node.getFullText(source).trim();
+    const values = node.members.map(member => member.initializer!.getText(source));
+    return `export type ${node.name.text} = ${values.join(" | ")};`;
 }
 
 // the server's types, with E621.X written as X since the records are copied in alongside them
@@ -50,7 +58,7 @@ function records(text: string): string {
         walk(alias);
     };
     for (const [, name] of text.matchAll(/\b([A-Z][A-Za-z]+)\b/g)) visit(name!);
-    return [...aliases.values()].filter(alias => included.includes(alias.name.text)).map(alias => alias.getFullText(source).trim()).join("\n\n");
+    return [...aliases.values()].filter(alias => included.includes(alias.name.text)).map(alias => declarationText(alias, source)).join("\n\n");
 }
 
 const events = parse(resolve(root, "src/gateway/events.ts"));

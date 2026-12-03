@@ -18,7 +18,7 @@
 | `post.create`, `post.update` | the post, with its tags by category. `post.update` is for anything that bumps `change_seq` (tags, rating, sources, description, parent, flags, replacements, pools, etc) |
 | `post.stats` | the post, when its score, favorites or comment count change. There's a lot of these |
 | `post.destroy` | `{ id }`, when a post is expunged. It's gone from every search, so the post event is the only sign of it |
-| `post_version.create`, `post_event.create`, `post_approval.create`, `post_flag.create`, `post_replacement.create`, `upload_karma_event.create` | |
+| `post_version.create`, `post_event.create`, `post_approval.create`, `post_flag.create`, `post_deletion.create`, `post_replacement.create`, `upload_karma_event.create` | |
 | `comment.create`, `forum_topic.create`, `forum_post.create`, `blip.create` | |
 | `note.create`, `pool.create`, `post_set.create` (public only), `wiki_page.create`, `artist.create`, `artist_url.create`, `avoid_posting.create`, `tag.create`, `help_page.create`, `upload_url_rule.create`, `upload_whitelist.create` | |
 | `note_version.create`, `pool_version.create`, `wiki_page_version.create`, `artist_version.create`, `avoid_posting_version.create`, `tag_type_version.create` | |
@@ -59,6 +59,7 @@ Everything else is compared against our copy. It's only sent when one of these f
 | `bulk_update_request.update` | `status`, `title`, `script`, `approver_id`, `forum_topic_id` | by `updated_at`, every 2 minutes |
 | `post_set.update` | `name`, `shortname`, `description`, `is_public`, `transfer_on_delete` | by `updated_at`, every 2 minutes |
 | `post_flag.update` | `is_resolved` | the newest 320, every 2 minutes |
+| `post_deletion.update` | `is_undeleted`, `updater_id` is the undeleter | the newest 320 undeleted ones, every 2 minutes |
 | `takedown.update` | `status` | the newest 320, every 2 minutes |
 | `news_update.update` | `message` | the newest 320, every 5 minutes |
 | `help_page.update` | `name`, `title`, `wiki_page`, `related` | all of them, every 5 minutes. The text is in the wiki page, so text edits are `wiki_page.update` |

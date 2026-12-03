@@ -38,8 +38,8 @@
     "bootstrap": "^5.3.9",
     "dbmate": "^2.38.2",
     "discord-api-types": "^0.38.60",
-    "e621": "^3.7.0",
-    "e621-openapi": "^1.0.366",
+    "e621": "^3.8.0",
+    "e621-openapi": "^1.0.379",
     "json-schema": "^0.4.0",
     "sass-embedded": "^1.108.2",
     "zod": "^4.6.7"

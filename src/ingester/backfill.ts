@@ -61,6 +61,7 @@ export const CRAWLS: Array<Crawl> = [
     crawl({ name: "forum_topics", resource: "forum_topic", cursor: "forum_topics", search: page => e621.forumTopics.search(page) }),
     crawl({ name: "post_sets", resource: "post_set", cursor: "post_sets", private: isPrivateSet, search: page => e621.postSets.search(page) }),
     crawl({ name: "post_flags", resource: "post_flag", cursor: "post_flags", search: page => e621.postFlags.search(page) }),
+    crawl({ name: "post_deletions", resource: "post_deletion", cursor: "post_deletions", search: page => e621.postDeletions.search(page) }),
     crawl({ name: "post_replacements", resource: "post_replacement", cursor: "post_replacements", search: page => e621.postReplacements.search(page) }),
     crawl({ name: "takedowns", resource: "takedown", cursor: "takedowns", search: page => e621.takedowns.search(page) }),
     crawl({ name: "news_updates", resource: "news_update", cursor: "news_updates", search: page => e621.newsUpdates.search(page) }),

@@ -79,6 +79,19 @@ describe("upload whitelists", () => {
     });
 });
 
+describe("post deletion updates", () => {
+    const deletion = (id: number, undeleted: string | null): object => ({ id, post_id: 5, deleter_id: 2, undeleter_id: undeleted === null ? null : 3, reason: "x", is_undeleted: undeleted !== null, source_post_flag_id: null, created_at: at(60), undeleted_at: undeleted });
+
+    test("an undelete is sent once, with who undeleted it", async () => {
+        await saveSnapshots("post_deletion", [deletion(1, null) as never]);
+        const deletions = feed("post_deletion_updates", () => [deletion(1, at(1))]);
+        expect((await deletions.poll()).published).toBe(1);
+        expect((await deletions.poll()).published).toBe(0);
+        expect(await events()).toMatchObject([{ type: "post_deletion.update", data: { id: 1, is_undeleted: true }, context: { updater_id: 3 } }]);
+        expect((await getSnapshot("post_deletion", 1))?.is_undeleted).toBe(true);
+    });
+});
+
 describe("post flag updates", () => {
     const flag = (id: number, resolved: boolean, updated: string, created = updated): object => ({ id, post_id: 1, reason: "x", creator_id: 2, is_resolved: resolved, is_deletion: false, created_at: created, updated_at: updated });
 

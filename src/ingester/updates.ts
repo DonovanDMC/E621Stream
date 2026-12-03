@@ -18,7 +18,7 @@ const OVERLAP_MS = 5000;
 const CREATION_SLACK_MS = 2000;
 
 type UpdateEvent = "bulk_update_request.update" | "comment.update" | "forum_post.update" | "forum_topic.update" | "help_page.update" | "news_update.update"
-    | "post_flag.update" | "post_replacement.update" | "post_set.update" | "tag_alias.update" | "tag_implication.update" | "takedown.update" | "upload_url_rule.update"
+    | "post_deletion.update" | "post_flag.update" | "post_replacement.update" | "post_set.update" | "tag_alias.update" | "tag_implication.update" | "takedown.update" | "upload_url_rule.update"
     | "upload_whitelist.update";
 type UpdateRecord = EventTypeDataMap[UpdateEvent] & Item;
 
@@ -65,6 +65,11 @@ async function setContext(_before: UpdateRecord | undefined, after: UpdateRecord
     return { updater_id: updater ?? (after as EventTypeDataMap["post_set.update"]).creator_id };
 }
 
+async function undeleteContext(_before: UpdateRecord | undefined, after: UpdateRecord): Promise<EventContext> {
+    const { undeleter_id: undeleter } = after as EventTypeDataMap["post_deletion.update"];
+    return undeleter === null ? {} : { updater_id: undeleter };
+}
+
 async function helpPageContext(before: UpdateRecord | undefined, after: UpdateRecord): Promise<EventContext> {
     const updater = await modActionUpdater([before ? "help_update" : "help_create"], "name", (after as EventTypeDataMap["help_page.update"]).name, timeOf(after));
     return updater === null ? {} : { updater_id: updater };
@@ -109,6 +114,8 @@ export const UPDATES: Array<UpdateSource> = [
     { name: "tag_implication_updates", resource: "tag_implication", event: "tag_implication.update", fields: requestFields, context: requestContext(["tag_implication_create", "tag_implication_update", "tag_implication_undo"], "implication_id"), mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.tagImplications.search({ ...o, order: "updated_at" }) },
     { name: "bulk_update_request_updates", resource: "bulk_update_request", event: "bulk_update_request.update", context: bulkUpdateRequestContext, fields: ["status", "title", "script", "approver_id", "forum_topic_id"], mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.bulkUpdateRequests.search({ ...o, order: "updated_at_desc" }) },
     { name: "post_set_updates", resource: "post_set", event: "post_set.update", context: setContext, fields: ["name", "shortname", "description", "is_public", "transfer_on_delete"], members: { field: "post_ids", added: "post_set.add_posts", removed: "post_set.remove_posts" }, mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: false, private: isPrivateSet, search: o => e621.postSets.search({ ...o, order: "updated_at" }) },
+    // undeleted ones only, they're rarer than deletions so the newest 320 go back further
+    { name: "post_deletion_updates", resource: "post_deletion", event: "post_deletion.update", context: undeleteContext, fields: ["is_undeleted"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.postDeletions.search({ ...o, is_undeleted: "true" }) },
     { name: "post_flag_updates", resource: "post_flag", event: "post_flag.update", fields: ["is_resolved"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.postFlags.search(o) },
     { name: "takedown_updates", resource: "takedown", event: "takedown.update", fields: ["status"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.takedowns.search(o) },
     { name: "post_replacement_updates", resource: "post_replacement", event: "post_replacement.update", fields: ["status", "approver_id", "reason", "post_id"], mode: "window", pages: 1, intervalMS: 120_000, unknownChanges: false, search: o => e621.postReplacements.search(o) },

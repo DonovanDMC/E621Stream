@@ -18,11 +18,11 @@ module E621Stream
       help_page.destroy help_page.update mod_action.create news_update.create news_update.destroy news_update.update
       note.create note.delete note.undelete note.update note_version.create pool.add_posts pool.create pool.destroy
       pool.remove_posts pool.update pool_version.create post.create post.destroy post.stats post.update
-      post_approval.create post_approval.destroy post_event.create post_flag.create post_flag.update
-      post_replacement.create post_replacement.destroy post_replacement.update post_set.add_posts post_set.create
-      post_set.destroy post_set.remove_posts post_set.update post_version.create post_version.hide post_version.unhide
-      tag.create tag.destroy tag.update tag_type_version.create tag_alias.create tag_alias.update
-      tag_implication.create tag_implication.update takedown.create takedown.destroy takedown.update
+      post_approval.create post_approval.destroy post_deletion.create post_deletion.update post_event.create
+      post_flag.create post_flag.update post_replacement.create post_replacement.destroy post_replacement.update
+      post_set.add_posts post_set.create post_set.destroy post_set.remove_posts post_set.update post_version.create
+      post_version.hide post_version.unhide tag.create tag.destroy tag.update tag_type_version.create tag_alias.create
+      tag_alias.update tag_implication.create tag_implication.update takedown.create takedown.destroy takedown.update
       upload_karma_event.create upload_url_rule.create upload_url_rule.destroy upload_url_rule.update
       upload_whitelist.create upload_whitelist.destroy upload_whitelist.update user.create user.destroy user.update
       user_feedback.create user_feedback.delete user_feedback.destroy user_feedback.undelete user_feedback.update

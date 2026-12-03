@@ -91,6 +91,9 @@ export const EVENT_TYPES = Tuple([
     "post_approval.create",
     "post_approval.destroy",
 
+    "post_deletion.create",
+    "post_deletion.update",
+
     "post_event.create",
 
     "post_flag.create",
@@ -218,6 +221,8 @@ export interface EventTypeDataMap {
     "post.update": E621.ExtendedPost;
     "post_approval.create": E621.PostApproval;
     "post_approval.destroy": IDOnly<E621.PostApproval>;
+    "post_deletion.create": E621.PostDeletion;
+    "post_deletion.update": E621.PostDeletion;
     "post_event.create": E621.PostEvent;
     "post_flag.create": E621.PostFlag;
     "post_flag.update": E621.PostFlag;

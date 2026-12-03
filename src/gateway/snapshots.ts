@@ -34,6 +34,7 @@ export interface SnapshotTypeMap {
     pool_version: Types.PoolVersion;
     post: Types.ExtendedPost;
     post_approval: Types.PostApproval;
+    post_deletion: Types.PostDeletion;
     post_event: Types.PostEvent;
     post_flag: Types.PostFlag;
     post_replacement: Types.PostReplacement;
@@ -76,6 +77,7 @@ const SnapshotDataMap = {
     // the extended schema is an allOf, so it has no properties of its own
     post: { ...schemaAndKeys(Schemas.PostSchema), props: [...schemaAndKeys(Schemas.PostSchema).props, "tags" as const] },
     post_approval: schemaAndKeys(Schemas.PostApprovalSchema),
+    post_deletion: schemaAndKeys(Schemas.PostDeletionSchema),
     post_event: schemaAndKeys(Schemas.PostEventSchema),
     post_flag: schemaAndKeys(Schemas.PostFlagSchema),
     post_replacement: schemaAndKeys(Schemas.PostReplacementSchema),
@@ -104,6 +106,11 @@ function pickData<Type extends SnapshotResourceType>(type: Type, data: SnapshotT
 /** Posts use change_seq, everything else its timestamps */
 export function versionOf<Type extends SnapshotResourceType>(type: Type, data: SnapshotTypeMap[Type]): number | undefined {
     if (type === "post") return (data as SnapshotTypeMap["post"]).change_seq;
+    // there's no updated_at, an undelete is the only change
+    if (type === "post_deletion") {
+        const deletion = data as SnapshotTypeMap["post_deletion"];
+        return new Date(deletion.undeleted_at ?? deletion.created_at).getTime();
+    }
     if ("updated_at" in data && data.updated_at) return new Date(data.updated_at).getTime();
     if ("created_at" in data && data.created_at) return new Date(data.created_at).getTime();
     console.warn(`Unsure how to version ${type}: ${JSON.stringify(data)}`);

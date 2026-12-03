@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { TagCategory } from "e621-openapi/types";
 
 import Snapshot from "../../src/db/models/Snapshot.ts";
 import {
@@ -58,18 +59,18 @@ test("removeSnapshots", async () => {
 describe("updateSnapshot", () => {
     test("applies changes", async () => {
         await saveSnapshot("tag", tag(1, "fox", "2026-11-01T00:00:00Z"));
-        expect(await updateSnapshot("tag", 1, { category: 5, updated_at: "2026-11-02T00:00:00Z" } as never)).toMatchObject({ name: "fox", category: 5 });
-        expect((await getSnapshot("tag", 1))?.category).toBe(5);
+        expect(await updateSnapshot("tag", 1, { category: TagCategory.SPECIES, updated_at: "2026-11-02T00:00:00Z" })).toMatchObject({ name: "fox", category: TagCategory.SPECIES });
+        expect((await getSnapshot("tag", 1))?.category).toBe(TagCategory.SPECIES);
     });
 
     test("doesn't go back over something newer", async () => {
         await saveSnapshot("tag", tag(1, "fox", "2026-11-05T00:00:00Z"));
-        await updateSnapshot("tag", 1, { category: 5, updated_at: "2026-11-02T00:00:00Z" } as never);
-        expect((await getSnapshot("tag", 1))?.category).toBe(0);
+        await updateSnapshot("tag", 1, { category: TagCategory.SPECIES, updated_at: "2026-11-02T00:00:00Z" });
+        expect((await getSnapshot("tag", 1))?.category).toBe(TagCategory.GENERAL);
     });
 
     test("null when it isn't stored", async () => {
-        expect(await updateSnapshot("tag", 1, { category: 5 } as never)).toBeNull();
+        expect(await updateSnapshot("tag", 1, { category: TagCategory.SPECIES })).toBeNull();
     });
 });
 
@@ -102,7 +103,7 @@ describe("destroyed", () => {
         expect([...(await getSnapshots("tag", [1, 2])).keys()]).toEqual([2]);
         expect(await getSnapshotIDs("tag")).toEqual([2]);
         expect(await getTagSnapshotByName("fox")).toBeNull();
-        expect(await updateSnapshot("tag", 1, { category: 1 } as never)).toBeNull();
+        expect(await updateSnapshot("tag", 1, { category: TagCategory.ARTIST })).toBeNull();
         const requested = await Snapshot.forRequest("tag", [1, 2]);
         expect(requested[1]?.destroyed_at).toEqual(at);
         expect(requested[2]?.destroyed_at).toBeNull();

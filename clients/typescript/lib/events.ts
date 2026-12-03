@@ -71,6 +71,8 @@ export const EVENT_TYPES = [
     "post.update",
     "post_approval.create",
     "post_approval.destroy",
+    "post_deletion.create",
+    "post_deletion.update",
     "post_event.create",
     "post_flag.create",
     "post_flag.update",

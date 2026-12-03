@@ -70,6 +70,8 @@ export interface EventTypeDataMap {
     "post.update": ExtendedPost;
     "post_approval.create": PostApproval;
     "post_approval.destroy": IDOnly<PostApproval>;
+    "post_deletion.create": PostDeletion;
+    "post_deletion.update": PostDeletion;
     "post_event.create": PostEvent;
     "post_flag.create": PostFlag;
     "post_flag.update": PostFlag;
@@ -171,6 +173,7 @@ export interface SnapshotDataMap {
     note: Note;
     pool: Pool;
     post: ExtendedPost;
+    post_deletion: PostDeletion;
     post_flag: PostFlag;
     post_replacement: PostReplacement;
     post_set: PostSet;
@@ -1348,6 +1351,21 @@ export type PostApproval = {
     updated_at: string;
 };
 
+export type PostDeletion = {
+    id: number;
+    post_id: number;
+    deleter_id: number;
+    undeleter_id: number | null;
+    reason: string;
+    is_undeleted: boolean;
+    /**
+     * The deletion flag this was copied from, for deletions made before post deletions existed.
+     */
+    source_post_flag_id: number | null;
+    created_at: string;
+    undeleted_at: string | null;
+};
+
 export type PostEvent = {
     id: number;
     creator_id: number | null;
@@ -1414,8 +1432,10 @@ export type PostFlag = {
     creator_id?: number | null;
     is_resolved: boolean;
     updated_at: string;
+    /**
+     * Always false. Deletions are post deletions now.
+     */
     is_deletion: boolean;
-    type: 'flag' | 'deletion';
     /**
      * Only visible to creator and Janitor+
      */
