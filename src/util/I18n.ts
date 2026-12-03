@@ -56,7 +56,7 @@ const en = {
         },
         subscriptions: {
             invalid: "invalid subscription",
-            none: "no subscriptions",
+            notArray: "subscriptions must be an array",
             privateDisabled: "private events were turned off",
             privateNeedsAuth: "{types} require auth",
             privateNotEnabled: "{types} need private events, turn them on at {url}",

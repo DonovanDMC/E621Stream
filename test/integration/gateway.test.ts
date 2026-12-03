@@ -211,6 +211,25 @@ describe("other messages", () => {
         expect(reply.d).toMatchObject({ resource: "post", nonce: "n", snapshots: { 1: { resource: "post", id: 1, version: 1, data: { id: 1, rating: "s" } }, 2: null } });
     });
 
+    test("a connection without subscriptions can still get snapshots", async () => {
+        await saveSnapshots("post", [post(1)]);
+        for (const d of [{ auth: { token } }, { auth: { token }, subscriptions: [] }]) {
+            const socket = new TestSocket(URL);
+            expect((await socket.identify(d)).d).toMatchObject({ subscriptions: 0 });
+            await publish("post.create", "2026-11-01T00:00:00Z", post(2));
+            socket.send("snapshot", { resource: "post", ids: [1], nonce: "n" });
+            expect((await socket.next("snapshot")).d).toMatchObject({ snapshots: { 1: { id: 1 } } });
+            expect(await socket.nothing("dispatch")).toBe(true);
+        }
+    });
+
+    test("subscriptions that aren't a list close the connection", async () => {
+        const socket = new TestSocket(URL);
+        await socket.next("hello");
+        socket.send("identify", { auth: { token }, subscriptions: "post.create" });
+        expect(await socket.next("error")).toMatchObject({ d: { code: CloseCodes.InvalidSubscription, message: "subscriptions must be an array" } });
+    });
+
     test("a bad snapshot request closes the connection", async () => {
         const socket = new TestSocket(URL);
         await socket.identify({ auth: { token }, subscriptions: ["*"] });

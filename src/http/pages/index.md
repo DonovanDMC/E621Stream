@@ -18,7 +18,7 @@ A (mostly) live WebSocket stream of what's happening on e621. Uploads, edits, ta
 
 1. Connect to `/ws?v={{protocol_version}}`, optionally with `&compress=zlib-stream` or `&compress=zstd-stream` (see [Compression](/compression)). `v` is required, it's the protocol version you were written for, see [Versions](#versions).
 2. You'll get `hello`.
-3. Send `identify` within {{identify_timeout}} seconds, with your credentials and subscriptions.
+3. Send `identify` within {{identify_timeout}} seconds, with your credentials and subscriptions. Subscriptions can be left out, for a connection that's only used for [snapshots](/snapshots).
 4. You'll get `ready`, and then events as `dispatch`.
 
 Every message is json with an `op`, and most have a `d`. Messages from the stream also have `s`, their id, and `t`, when it happened.
@@ -55,8 +55,8 @@ Banned accounts can't connect. Credentials are checked again every minute, and y
 
 | op | `d` | notes |
 |---|---|---|
-| `identify` | `{ auth?, subscriptions, cursor?, client? }` | has to be first. `client` is a name for your client, it's only used in logs |
-| `subscribe` | `{ subscriptions }` | replaces your subscriptions, answered with `subscribed` |
+| `identify` | `{ auth?, subscriptions?, cursor?, client? }` | has to be first. `client` is a name for your client, it's only used in logs |
+| `subscribe` | `{ subscriptions }` | replaces your subscriptions, `[]` for none, answered with `subscribed` |
 | `snapshot` | `{ resource, ids, nonce? }` | answered with `snapshot`, see [Snapshots](/snapshots) |
 | `heartbeat` | none | optional, answered with `heartbeat_ack` |
 

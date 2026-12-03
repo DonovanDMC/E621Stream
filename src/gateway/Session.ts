@@ -96,8 +96,9 @@ export default class Session {
     }
 
     private async compileSubscriptions(input: unknown): Promise<Array<CompiledSubscription> | null> {
-        if (!Array.isArray(input) || input.length === 0) {
-            await this.close(CloseCodes.InvalidSubscription, I18n.t("gateway.subscriptions.none"));
+        // none is fine, a connection can be just for snapshots
+        if (!Array.isArray(input)) {
+            await this.close(CloseCodes.InvalidSubscription, I18n.t("gateway.subscriptions.notArray"));
             return null;
         }
 
@@ -261,7 +262,7 @@ export default class Session {
             bumpConnections("user", result.user.id, 1);
         }
 
-        const subs = await this.compileSubscriptions(d.subscriptions);
+        const subs = await this.compileSubscriptions(d.subscriptions ?? []);
         if (!subs) return false;
         let cursor: string | null = null;
         if (d.cursor !== undefined) {

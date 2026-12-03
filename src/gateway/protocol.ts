@@ -56,7 +56,7 @@ export interface Identify {
     auth?: { api_key: string; username: string } | { token: string };
     client?: string;
     cursor?: string | number;
-    subscriptions: Array<unknown>;
+    subscriptions?: Array<unknown>;
 }
 
 export function parseCursor(value: unknown): string | null {
