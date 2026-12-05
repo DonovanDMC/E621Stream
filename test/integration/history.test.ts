@@ -80,7 +80,7 @@ test("an hour that's locked isn't waited on", async () => {
         expect(Date.now() - started).toBeLessThan(15_000);
     } finally {
         await held`ROLLBACK`;
-        held.release();
+        await held.release();
     }
     expect((await expire()).length).toBe(1);
 }, 30_000);

@@ -11,5 +11,8 @@ updates:
       prefix: ""
     target-branch: "master"
     versioning-strategy: "increase"
+    # only versions out for at least two weeks
+    cooldown:
+      default-days: 14
     labels:
       - "dependencies"

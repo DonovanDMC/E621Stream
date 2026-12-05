@@ -23,7 +23,7 @@ async function transaction(...args: [fn: Callback] | [options: string, fn: Callb
     const [options, fn] = args.length === 1 ? [undefined, args[0]] : args;
     const current = context.getStore();
     if (current) {
-        return current.transaction.savepoint(async sql => context.run({ sql, transaction: current.transaction }, () => fn(sql as TransactionSQL)));
+        return current.transaction.savepoint(async sql => context.run({ sql, transaction: current.transaction }, () => fn(sql)));
     }
     const run = async (tx: TransactionSQL): Promise<unknown> => context.run({ sql: tx, transaction: tx }, () => fn(tx));
     return options === undefined ? pool.begin(run) : pool.begin(options, run);
