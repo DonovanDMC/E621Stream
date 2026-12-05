@@ -4,6 +4,7 @@ import Debug from "@yiffy/debug";
 import Config from "../config/Config.ts";
 import HTTPConfig from "../config/HTTPConfig.ts";
 import { startLogging } from "../util/FileLog.ts";
+import { reportError, startSentry } from "../util/Sentry.ts";
 import { checkServices } from "../util/util.ts";
 
 import { FlashMiddleware } from "./Flash.ts";
@@ -13,6 +14,7 @@ import GenericError from "./views/GenericError.tsx";
 import NotFound from "./views/NotFound.tsx";
 import { render } from "./Views.ts";
 
+startSentry("http");
 await startLogging("http");
 await checkServices();
 
@@ -48,6 +50,7 @@ const server = Bun.serve({
         return render(<NotFound />, 404);
     },
     error(error) {
+        reportError(error, "http request");
         try {
             return render(<GenericError title="Internal Server Error" message={`${error.name}: ${error.message}`} />, 500);
         } catch (err) {

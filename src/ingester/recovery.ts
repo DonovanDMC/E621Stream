@@ -5,6 +5,7 @@ import { type StatusLevel } from "../db/models/StatusEntry.ts";
 import { publishNotice } from "../gateway/events.ts";
 import { itemsAfter } from "../gateway/history.ts";
 import { getRecovery, recoveryContext, recoveryData, saveRecovery, type Recovery, type RecoveryStatus } from "../gateway/recovery.ts";
+import { reportError } from "../util/Sentry.ts";
 import { completeRecovered, tryLogStatus } from "../util/statusLog.ts";
 
 import { Feed, FEEDS } from "./feeds.ts";
@@ -121,6 +122,7 @@ async function run(recovery: Recovery): Promise<void> {
                 if (err instanceof Cancelled) throw err;
                 Object.assign(progress, { status: "failed", error: String(err) });
                 Debug("ingester:recovery", `${recovery.id}: ${name} failed: ${String(err)}`);
+                reportError(err, "recovery", { recovery: recovery.id, source: name });
             }
             recovery.events = total(recovery);
             await save();
@@ -132,6 +134,7 @@ async function run(recovery: Recovery): Promise<void> {
         if (!(err instanceof Cancelled)) {
             recovery.status = "failed";
             recovery.error = String(err);
+            reportError(err, "recovery", { recovery: recovery.id });
         }
         Debug("ingester:recovery", `${recovery.id}: ${recovery.status} (${recovery.error ?? "by an admin"})`);
     }
@@ -152,7 +155,10 @@ export function startRecoveryWatch(): void {
             .then(async (recovery) => {
                 if (recovery?.status === "pending" || recovery?.status === "running") await run(recovery);
             })
-            .catch((err: unknown) => { Debug("ingester:recovery", `failed: ${String(err)}`); })
+            .catch((err: unknown) => {
+                Debug("ingester:recovery", `failed: ${String(err)}`);
+                reportError(err, "recovery");
+            })
             .finally(() => { busy = false; });
     }, CHECK_MS);
 }

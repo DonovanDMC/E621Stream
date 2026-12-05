@@ -7,12 +7,14 @@ import Debug from "@yiffy/debug";
 import Config from "../config/Config.ts";
 import EgressConfig from "../config/EgressConfig.ts";
 import { startLogging } from "../util/FileLog.ts";
+import { startSentry } from "../util/Sentry.ts";
 
 import { authorized } from "./auth.ts";
 
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 
+startSentry("egress");
 await startLogging("egress");
 
 const allowedHosts = [new URL(Config.e621BaseURL).hostname];

@@ -5,6 +5,7 @@ import DB from "../db/DB.ts";
 import Redis, { fieldsToObject, type StreamEntry } from "../db/Redis.ts";
 import { streamKey } from "../gateway/events.ts";
 import { splitID } from "../gateway/history.ts";
+import { reportError } from "../util/Sentry.ts";
 import { Outage, tryLogStatus } from "../util/statusLog.ts";
 
 const ARCHIVE_MS = 1000;
@@ -146,6 +147,7 @@ export async function startArchive(): Promise<void> {
     const copy = async (): Promise<void> => {
         const copied = await archive().catch(async (err: unknown) => {
             Debug("ingester:archive", `copying failed: ${String(err)}`);
+            reportError(err, "archive copy");
             await logged(copying, err);
             // in case it was a partition being dropped by hand
             partitions.length = 0;
@@ -158,6 +160,7 @@ export async function startArchive(): Promise<void> {
     const drop = async (): Promise<void> => {
         const dropped = await expire().catch(async (err: unknown) => {
             Debug("ingester:archive", `expiring failed: ${String(err)}`);
+            reportError(err, "archive expire");
             await logged(expiring, err);
             return null;
         });

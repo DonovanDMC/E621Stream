@@ -5,6 +5,7 @@ import DB from "../db/DB.ts";
 import Redis from "../db/Redis.ts";
 import { destroySnapshot, getReplacementSnapshots } from "../gateway/snapshots.ts";
 import { backfillQueue, e621, request } from "../util/e621.ts";
+import { reportError } from "../util/Sentry.ts";
 import { Outage, tryLogStatus } from "../util/statusLog.ts";
 
 import { DESTROYING_ACTIONS } from "./extra.ts";
@@ -89,6 +90,7 @@ export function startDestroyedBackfill(): void {
         // tried again on the next start, from where it got to
         .catch(async (err: unknown) => {
             Debug("ingester:backfill", `destroyed: failed: ${String(err)}`);
+            reportError(err, "backfill", { source: "destroyed" });
             await outage.failed(err).catch(() => null);
         });
 }

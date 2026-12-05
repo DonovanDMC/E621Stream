@@ -12,6 +12,7 @@ import Redis from "../db/Redis.ts";
 import { BANNED_LEVEL, GATEWAY_TOKEN_PREFIX, MAX_OAUTH_ATTEMPTS, MAX_OAUTH_PENDING_SECONDS, OAUTH_STATE_COOKIE, SESSION_COOKIE } from "../util/Constants.ts";
 import { authQueue, createClient, createOAuthClient, request } from "../util/e621.ts";
 import { AuthError } from "../util/errors.ts";
+import { reportError } from "../util/Sentry.ts";
 import { cookieSecure, genSessionID } from "../util/util.ts";
 
 import GenericError from "./views/GenericError.tsx";
@@ -215,12 +216,19 @@ export function startOAuthRefresh(): void {
         busy = true;
         try {
             for (const userID of await OAuthLink.expiringBefore(new Date(Date.now() + REFRESH_AHEAD_MS))) {
-                await refreshLink(userID).catch((err: unknown) => { Debug("http:oauth", `couldn't refresh https://e621.net/users/${userID}: ${String(err)}`); });
+                await refreshLink(userID).catch((err: unknown) => {
+                    Debug("http:oauth", `couldn't refresh https://e621.net/users/${userID}: ${String(err)}`);
+                    reportError(err, "oauth refresh", { user: userID });
+                });
             }
         } finally {
             busy = false;
         }
     };
-    void run().catch((err: unknown) => { Debug("http:oauth", `refresh round failed: ${String(err)}`); });
-    setInterval(() => void run().catch((err: unknown) => { Debug("http:oauth", `refresh round failed: ${String(err)}`); }), REFRESH_CHECK_MS);
+    const failed = (err: unknown): void => {
+        Debug("http:oauth", `refresh round failed: ${String(err)}`);
+        reportError(err, "oauth refresh");
+    };
+    void run().catch(failed);
+    setInterval(() => void run().catch(failed), REFRESH_CHECK_MS);
 }

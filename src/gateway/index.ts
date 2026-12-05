@@ -4,6 +4,7 @@ import Config from "../config/Config.ts";
 import GatewayConfig from "../config/GatewayConfig.ts";
 import { startLogging } from "../util/FileLog.ts";
 import I18n from "../util/I18n.ts";
+import { reportError, startSentry } from "../util/Sentry.ts";
 import { checkServices, clientIP } from "../util/util.ts";
 
 import { parseAuthHeader } from "./auth.ts";
@@ -15,6 +16,7 @@ import { startPrivate } from "./private.ts";
 import { CloseCodes, PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "./protocol.ts";
 import Session, { connectionsByIP, sessions, type SocketData } from "./Session.ts";
 
+startSentry("gateway");
 await startLogging("gateway");
 await checkServices();
 
@@ -48,6 +50,7 @@ const server = Bun.serve({
                     await ws.data.session.handleMessage(message);
                 } catch (err) {
                     Debug("gateway:session", `message handling failed: ${String(err)}`);
+                    reportError(err, "gateway message");
                     await ws.data.session.close(CloseCodes.UnknownError, I18n.t("gateway.internalError"));
                 }
             }

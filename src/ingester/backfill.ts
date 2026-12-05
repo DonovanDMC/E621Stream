@@ -8,6 +8,7 @@ import Redis from "../db/Redis.ts";
 import { saveSnapshots, type SnapshotResourceType, type SnapshotTypeMap } from "../gateway/snapshots.ts";
 import { backfillQueue, e621, request } from "../util/e621.ts";
 import { count } from "../util/metrics.ts";
+import { reportError } from "../util/Sentry.ts";
 import { Outage, tryLogStatus } from "../util/statusLog.ts";
 
 import { downloadExport, findExport } from "./exports.ts";
@@ -219,6 +220,7 @@ export async function runBackfill(source: Crawl): Promise<boolean> {
         return true;
     } catch (err) {
         Debug("backfill", `${source.name} failed, trying again in ${RETRY_MS / 60_000} minutes: ${String(err)}`);
+        reportError(err, "backfill", { source: source.name });
         await setState(source.name, { status: "failed", error: String(err) }).catch(() => null);
         await outage.failed(err).catch(() => null);
         return false;

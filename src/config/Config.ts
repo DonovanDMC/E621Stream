@@ -46,6 +46,8 @@ const env = parseEnv("shared", z.object({
     DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }).default("postgresql://e621stream:@postgres:5432/e621stream"),
     DISCORD_NOTIFICATION_WEBHOOK_URL: z.url().optional(),
     DISCORD_WEBHOOK_BASE: z.url().default("https://discord.com"), // https://github.com/cykreet/alligator
+    // exceptions are sent here, anything sentry compatible works (like bugsink)
+    SENTRY_DSN: z.url().optional(),
 
     // every service talks to e621, and they share the rate limit through envoyproxy/ratelimit. without it each only paces itself
     RATELIMIT_URL: z.url().optional(),
@@ -88,6 +90,7 @@ const Config = {
     databaseURL: env.DATABASE_URL,
     discordNotificationWebhookURL: env.DISCORD_NOTIFICATION_WEBHOOK_URL,
     discordWebhookBase: env.DISCORD_WEBHOOK_BASE,
+    sentryDSN: env.SENTRY_DSN,
 
     ratelimitURL: env.RATELIMIT_URL,
     e621BaseURL: env.E621_BASE_URL,

@@ -7,6 +7,7 @@ import { AuthError } from "../util/errors.ts";
 import { startLogging } from "../util/FileLog.ts";
 import { startLatencyWatch } from "../util/latency.ts";
 import { markTrackingStart } from "../util/metrics.ts";
+import { reportError, startSentry } from "../util/Sentry.ts";
 import { startStatusPrune, tryLogStatus } from "../util/statusLog.ts";
 import { checkServices } from "../util/util.ts";
 
@@ -25,6 +26,7 @@ import { startRecoveryWatch } from "./recovery.ts";
 import { UpdateFeed, UPDATES } from "./updates.ts";
 import { reportStall, startWatchdog } from "./watchdog.ts";
 
+startSentry("ingester");
 await startLogging("ingester");
 startWatchdog();
 await checkServices();
@@ -65,6 +67,7 @@ function run(feed: Pollable, stored: Partial<FeedHealth>): void {
                 return AUTH_RETRY_MS;
             }
             Debug(`ingester:${name}`, `poll failed: ${String(err)}`);
+            reportError(err, "feed poll", { feed: name });
             return next;
         }
     };
