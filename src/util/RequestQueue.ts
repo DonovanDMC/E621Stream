@@ -5,7 +5,7 @@ import Config from "../config/Config.ts";
 const MAX_IN_FLIGHT = 2;
 
 // shared with everything else that talks to e621, the limits are in the ratelimit service's config
-const limiter = Config.ratelimitURL === undefined ? null : new RateLimiter({ url: Config.ratelimitURL, timeout: 1000 });
+const limiter = Config.ratelimitURL === undefined ? null : new RateLimiter({ url: Config.ratelimitURL, source: "e621stream", timeout: 1000 });
 let limiterFailing = false;
 
 export interface Scheduler { schedule<T>(fn: () => Promise<T>): Promise<T> }

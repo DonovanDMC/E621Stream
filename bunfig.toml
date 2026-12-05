@@ -6,3 +6,5 @@ preload = ["./test/setup.ts"]
 [install]
 # only versions that have been out for at least two weeks, in seconds
 minimumReleaseAge = 1209600
+# our own packages, released alongside this
+minimumReleaseAgeExcludes = ["@yiffy/bun-router", "@yiffy/debug", "@yiffy/ratelimiter", "e621", "e621-openapi"]

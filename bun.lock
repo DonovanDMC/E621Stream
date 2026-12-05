@@ -13,7 +13,7 @@
         "@types/bootstrap": "^5.2.11",
         "@yiffy/bun-router": "^1.0.8",
         "@yiffy/debug": "^0.0.1",
-        "@yiffy/ratelimiter": "^0.0.0",
+        "@yiffy/ratelimiter": "^0.1.0",
         "bootstrap": "^5.3.9",
         "dbmate": "^2.38.2",
         "discord-api-types": "^0.38.60",
@@ -219,7 +219,7 @@
 
     "@yiffy/debug": ["@yiffy/debug@0.0.1", "", { "dependencies": { "ansi": "^0.3.1" } }, "sha512-JKKUKHwA8tiRgxOZ7eHaX/yCYT41Yz/lfpQNLS81/hAzfMtRqY7vMSDWwYXqWlSxVpa268Rp2YM0y+S3feYZXA=="],
 
-    "@yiffy/ratelimiter": ["@yiffy/ratelimiter@0.0.0", "", {}, "sha512-ONIIjLFDRljTsX1vzjVzxUN/W/MpLgQCI3j8+b0Cc2qgnXB8BgMOcI8Pvvgw87DhFYcgappkjaYKZ4dmRkSEmw=="],
+    "@yiffy/ratelimiter": ["@yiffy/ratelimiter@0.1.0", "", {}, "sha512-c4VUvGbeOtXjl/Pz1Xs/BM0P03HAXHr+SMj/N+cno0zywFjFt33qmY/9tdS0/TuwCDA0dZQpP85ro311XnB9Vw=="],
 
     "acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
 
