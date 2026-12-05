@@ -81,7 +81,7 @@ test("a response that breaks off while downloading is retried, other errors unde
         calls++;
         throw failure(404);
     }, privateQueue);
-    expect(missing).rejects.toThrow("Unexpected 404");
-    await missing.catch(() => null);
+    // bun's rejects fails this one before the promise has even settled
+    expect(String(await missing.catch((err: unknown) => err))).toContain("Unexpected 404");
     expect(calls).toBe(1);
 }, 10_000);

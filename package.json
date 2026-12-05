@@ -37,6 +37,7 @@
     "@types/bootstrap": "^5.2.11",
     "@yiffy/bun-router": "^1.0.8",
     "@yiffy/debug": "^0.0.1",
+    "@yiffy/ratelimiter": "^0.0.0",
     "bootstrap": "^5.3.9",
     "dbmate": "^2.38.2",
     "discord-api-types": "^0.38.60",

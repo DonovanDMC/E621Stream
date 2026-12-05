@@ -1,17 +1,12 @@
+import RateLimiter from "@yiffy/ratelimiter";
+
 import Config from "../config/Config.ts";
-import Redis from "../db/Redis.ts";
 
 const MAX_IN_FLIGHT = 2;
 
-const RESERVE = `
-local now = tonumber(ARGV[1])
-local start = math.max(now, tonumber(redis.call("GET", KEYS[1]) or "0") + tonumber(ARGV[2]))
-redis.call("SET", KEYS[1], start, "PX", 60000)
-return start
-`;
-async function reserve(): Promise<number> {
-    return Number(await Redis.send("EVAL", [RESERVE, "1", `${Config.redisPrefix}e621:last_request`, String(Date.now()), String(Config.e621RequestInterval)]));
-}
+// shared with everything else that talks to e621, the limits are in the ratelimit service's config
+const limiter = Config.ratelimitURL === undefined ? null : new RateLimiter({ url: Config.ratelimitURL, timeout: 1000 });
+let limiterFailing = false;
 
 export interface Scheduler { schedule<T>(fn: () => Promise<T>): Promise<T> }
 type Lane = "background" | "normal" | "priority";
@@ -62,16 +57,20 @@ export default class RequestQueue implements Scheduler {
             }, wait);
             return;
         }
-        if (!this.shared) {
+        if (!this.shared || limiter === null) {
             this.startNext();
             return;
         }
 
         this.reserving = true;
-        void reserve()
-            .then(start => start > now ? Bun.sleep(start - now) : undefined)
-            .catch((err: unknown) => {
-                console.error(`Redis failed to reserve request: ${String(err)}`);
+        void limiter.wait(Config.e621BaseURL)
+            .then(() => {
+                if (limiterFailing) console.error("Ratelimit checks are working again");
+                limiterFailing = false;
+            }, (err: unknown) => {
+                // carries on with just this process's own pacing
+                if (!limiterFailing) console.error(`Ratelimit check failed, pacing alone until it's back: ${String(err)}`);
+                limiterFailing = true;
             })
             .then(() => {
                 this.reserving = false;

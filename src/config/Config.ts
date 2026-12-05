@@ -47,7 +47,8 @@ const env = parseEnv("shared", z.object({
     DISCORD_NOTIFICATION_WEBHOOK_URL: z.url().optional(),
     DISCORD_WEBHOOK_BASE: z.url().default("https://discord.com"), // https://github.com/cykreet/alligator
 
-    // every service talks to e621, and they share the rate limit through redis
+    // every service talks to e621, and they share the rate limit through envoyproxy/ratelimit. without it each only paces itself
+    RATELIMIT_URL: z.url().optional(),
     E621_BASE_URL: z.url().default("https://e621.net"),
     E621_USER_AGENT: z.string().optional(),
     E621_AUTH_USER: z.string(),
@@ -88,6 +89,7 @@ const Config = {
     discordNotificationWebhookURL: env.DISCORD_NOTIFICATION_WEBHOOK_URL,
     discordWebhookBase: env.DISCORD_WEBHOOK_BASE,
 
+    ratelimitURL: env.RATELIMIT_URL,
     e621BaseURL: env.E621_BASE_URL,
     e621UserAgent: env.E621_USER_AGENT ?? `E621Stream/${version} (by Donovan_DMC; +${env.PUBLIC_URL})`,
     e621AuthUser: env.E621_AUTH_USER,
