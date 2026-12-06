@@ -13,7 +13,9 @@ export type StreamEntry = [id: string, fields: Array<string>];
 export function fieldsToObject(fields: Array<string>): Record<string, unknown> {
     const out: Record<string, unknown> = {};
     for (let i = 0; i < fields.length; i += 2) {
-        const name = fields[i]!, type = fields[i + 1]!.split(":")[0]!, value = fields[i + 1]!.split(":").slice(1).join(":");
+        // split at the first colon only, json has one at every key
+        const field = fields[i + 1]!, colon = field.indexOf(":");
+        const name = fields[i]!, type = colon === -1 ? field : field.slice(0, colon), value = colon === -1 ? "" : field.slice(colon + 1);
         switch (type) {
             case "string": out[name] = value; break;
             case "number": out[name] = Number(value); break;

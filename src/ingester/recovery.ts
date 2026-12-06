@@ -23,11 +23,11 @@ export interface Checkpoint<T = unknown> {
     save(state: T, progress: { detail: string; events: number; fraction: number }): Promise<void>;
 }
 
-type Run = (from: number, to: number, stop: () => Promise<void>, sent: Map<string, Array<number>>, checkpoint: Checkpoint) => Promise<number>;
+type Run = (from: number, to: number, stop: () => Promise<void>, sent: Map<string, Set<number>>, checkpoint: Checkpoint) => Promise<number>;
 
 const RUNS: Record<string, Run> = {
-    posts: (from, to, stop, sent, checkpoint) => new PostsFeed().recover(from, to, sent.get("post.create") ?? [], stop, checkpoint as Checkpoint<PostsCheckpoint>),
-    ...Object.fromEntries(FEEDS.map((source): [string, Run] => [source.name, async (from, to, stop, sent): Promise<number> => new Feed(source).recover(from, to, sent.get(source.event) ?? [], stop)])),
+    posts: (from, to, stop, sent, checkpoint) => new PostsFeed().recover(from, to, sent.get("post.create") ?? new Set(), stop, checkpoint as Checkpoint<PostsCheckpoint>),
+    ...Object.fromEntries(FEEDS.map((source): [string, Run] => [source.name, async (from, to, stop, sent): Promise<number> => new Feed(source).recover(from, to, sent.get(source.event) ?? new Set(), stop)])),
     // window sources only see the newest few, so there's nothing to go back over
     ...Object.fromEntries(UPDATES.filter(source => source.mode === "ordered").map((source): [string, Run] => [source.name, async (from, to, stop): Promise<number> => new UpdateFeed(source).recover(from, to, stop)])),
 };
@@ -35,16 +35,17 @@ const RUNS: Record<string, Run> = {
 export const RECOVERABLE = Object.keys(RUNS).filter(name => !IngesterConfig.disabledSources.includes(name));
 
 // creates already in the stream aren't sent again
-async function alreadySent(from: number, sources: Array<string>): Promise<Map<string, Array<number>>> {
-    const types = new Map<string, Array<number>>(FEEDS.filter(source => sources.includes(source.name)).map(source => [source.event, []]));
-    if (sources.includes("posts")) types.set("post.create", []);
+// sets, a long recovery has hundreds of thousands of these and every item it finds is looked up
+async function alreadySent(from: number, sources: Array<string>): Promise<Map<string, Set<number>>> {
+    const types = new Map<string, Set<number>>(FEEDS.filter(source => sources.includes(source.name)).map(source => [source.event, new Set()]));
+    if (sources.includes("posts")) types.set("post.create", new Set());
     if (types.size === 0) return types;
     // a millisecond early, so ones at exactly from aren't missed
     for await (const items of itemsAfter(`${from - 1}-0`, STREAM_PAGE)) {
         for (const item of items) {
             if ("notice" in item) continue;
             const id = item.data.id;
-            if (typeof id === "number") types.get(item.type)?.push(id);
+            if (typeof id === "number") types.get(item.type)?.add(id);
         }
     }
     return types;

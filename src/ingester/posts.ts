@@ -3,7 +3,7 @@ import Debug from "@yiffy/debug";
 import Config from "../config/Config.ts";
 import PostVersionIndex from "../db/models/PostVersionIndex.ts";
 import Redis from "../db/Redis.ts";
-import { publish, type EventContext } from "../gateway/events.ts";
+import { publish } from "../gateway/events.ts";
 import { getRecovery, isActive } from "../gateway/recovery.ts";
 import { getSnapshots, saveSnapshots } from "../gateway/snapshots.ts";
 import { e621, request, withPriority } from "../util/e621.ts";
@@ -45,10 +45,8 @@ const VERSION_LOOKUP_MARGIN = 5000;
 // many posts to a search. anything older the feed already has, a vote or favorite also moves updated_at, and looking those
 // up one post at a time used most of the rate limit
 async function rememberVersions(posts: Array<E621.ExtendedPost>): Promise<void> {
-    const missing: Array<number> = [];
-    for (const post of posts) {
-        if (!await PostVersionIndex.madeAt(post.id, post.updated_at, VERSION_SLACK_MS)) missing.push(post.id);
-    }
+    const known = await PostVersionIndex.madeAtEach(posts, VERSION_SLACK_MS);
+    const missing = posts.filter(post => !known.has(post.id)).map(post => post.id);
     const feed = Number(await Redis.hget(cursorKey, "post_versions"));
     if (missing.length === 0 || !feed) return;
     for (let i = 0; i < missing.length; i += VERSION_LOOKUP_POSTS) {
@@ -56,11 +54,6 @@ async function rememberVersions(posts: Array<E621.ExtendedPost>): Promise<void> 
         // post_id takes a comma separated list, though it's typed as one id
         await PostVersionIndex.remember(await request("post_versions for posts", () => e621.postVersions.search({ post_id: ids.join(",") as unknown as number, id: `>${feed - VERSION_LOOKUP_MARGIN}`, limit: VERSION_LOOKUP_LIMIT })));
     }
-}
-
-async function updaterOf(post: E621.ExtendedPost): Promise<EventContext | undefined> {
-    const version = await PostVersionIndex.madeAt(post.id, post.updated_at, VERSION_SLACK_MS);
-    return version?.updater_id ? { updater_id: version.updater_id } : undefined;
 }
 
 const statsChanged = (before: E621.Post, after: E621.Post): boolean => before.stats.fav_count !== after.stats.fav_count
@@ -151,6 +144,8 @@ export class PostsFeed {
             const before = stored.get(post.id);
             return before !== undefined && before.version !== post.change_seq && !isNewPost(post, true);
         }));
+        // after rememberVersions, so the ones it just fetched are found
+        const versions = await PostVersionIndex.madeAtEach(posts.filter(post => stored.get(post.id)?.version !== post.change_seq), VERSION_SLACK_MS);
         const writes: Array<E621.ExtendedPost> = [];
         let published = 0;
         for (const post of posts) {
@@ -162,7 +157,8 @@ export class PostsFeed {
                 await publish("post.create", post.created_at, post);
                 published++;
             } else if (changed) {
-                await publish("post.update", post.updated_at, post, await updaterOf(post));
+                const updater = versions.get(post.id)?.updater_id;
+                await publish("post.update", post.updated_at, post, updater ? { updater_id: updater } : undefined);
                 published++;
             }
             if (stats) {
@@ -175,14 +171,14 @@ export class PostsFeed {
         return published;
     }
 
-    private async recoverUploads(from: number, to: number, created: Array<number>, stop: () => Promise<void>): Promise<number> {
+    private async recoverUploads(from: number, to: number, created: ReadonlySet<number>, stop: () => Promise<void>): Promise<number> {
         const uploads: Array<E621.ExtendedPost> = [];
         for (let before = MAX_POST_ID; ;) {
             await stop();
             const posts = await search(`order:id_desc id:<${before}`, LIMIT, 1);
             for (const post of posts) {
                 const at = Date.parse(post.created_at);
-                if (at >= from && at <= to && !created.includes(post.id)) uploads.push(post);
+                if (at >= from && at <= to && !created.has(post.id)) uploads.push(post);
             }
             const oldest = posts.at(-1);
             if (posts.length < LIMIT || !oldest || Date.parse(oldest.created_at) < from) break;
@@ -199,7 +195,7 @@ export class PostsFeed {
         return withPriority(async () => this.pollUpdates());
     }
 
-    async recover(from: number, to: number, created: Array<number>, stop: () => Promise<void>, checkpoint: Checkpoint<PostsCheckpoint>): Promise<number> {
+    async recover(from: number, to: number, created: ReadonlySet<number>, stop: () => Promise<void>, checkpoint: Checkpoint<PostsCheckpoint>): Promise<number> {
         let state = checkpoint.state;
         if (state) {
             Debug("ingester:posts", `recovery: resuming ${state.ranges.length} range(s) at page ${state.page} of ${state.ranges[0]?.join("..") ?? "none"}`);

@@ -176,7 +176,7 @@ export class Feed {
     }
 
     /** Sends what was made between from and to that isn't already in the stream */
-    async recover(from: number, to: number, sent: Array<number>, stop: () => Promise<void>): Promise<number> {
+    async recover(from: number, to: number, sent: ReadonlySet<number>, stop: () => Promise<void>): Promise<number> {
         const stored = await Redis.hget(cursorKey, this.source.name);
         if (!stored) return 0;
         const top = Number(stored);
@@ -189,7 +189,7 @@ export class Feed {
                 // past where polling has got to, it'll send these
                 if (item.id > top) return published;
                 const at = Date.parse(timeOf(item));
-                if (at < from || at > to || sent.includes(item.id)) continue;
+                if (at < from || at > to || sent.has(item.id)) continue;
                 published += await this.publishItem(item);
             }
             if (items.length < LIMIT) return published;
