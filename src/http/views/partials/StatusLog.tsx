@@ -29,14 +29,15 @@ function skippedOf(entry: StatusEntryView): { from: string; to: string } | null 
     return typeof skipped?.from === "string" && typeof skipped.to === "string" ? { from: skipped.from, to: skipped.to } : null;
 }
 
-/** With admin, entries can be completed and reopened from it */
-export default function StatusLog({ admin = false, entries, returnTo }: { admin?: boolean; entries: Array<StatusEntryView>; returnTo?: string }): JSX.Element {
+/** With admin, entries can be completed and reopened from it. With selectForm, each can be picked for that form */
+export default function StatusLog({ admin = false, entries, returnTo, selectForm }: { admin?: boolean; entries: Array<StatusEntryView>; returnTo?: string; selectForm?: string }): JSX.Element {
     if (entries.length === 0) return <p class="text-body-secondary">Nothing yet.</p>;
     return (
         <div class="table-responsive">
             <table class="table table-sm table-bordered data-table">
                 <thead>
                     <tr>
+                        {selectForm !== undefined && <th scope="col"><span class="visually-hidden">Selected</span></th>}
                         <th scope="col">Started</th>
                         <th scope="col">What</th>
                         <th scope="col">Length</th>
@@ -50,6 +51,11 @@ export default function StatusLog({ admin = false, entries, returnTo }: { admin?
                         const instant = entry.ended_at === entry.started_at;
                         return (
                             <tr>
+                                {selectForm !== undefined && (
+                                    <td>
+                                        <input type="checkbox" class="form-check-input" name="id" value={String(entry.id)} form={selectForm} aria-label={`Select entry ${entry.id}`} data-select-target="box" data-action="click->select#pick" />
+                                    </td>
+                                )}
                                 <td class="text-nowrap"><Time date={new Date(entry.started_at)} /></td>
                                 <td>
                                     <span class={LEVEL_CLASSES[entry.level]} safe>{KIND_NAMES[entry.kind] ?? entry.kind}</span>
@@ -62,6 +68,7 @@ export default function StatusLog({ admin = false, entries, returnTo }: { admin?
                                     <div safe>{entry.message}</div>
                                     {skipped && <div class="small text-danger">skipped <Time date={new Date(skipped.from)} /> to <Time date={new Date(skipped.to)} /></div>}
                                     {errorsOf(entry).map(error => <div class="small text-body-secondary" safe>{error}</div>)}
+                                    <Notices admin={admin} entry={entry} />
                                 </td>
                                 <td><State admin={admin} entry={entry} returnTo={returnTo} /></td>
                             </tr>
@@ -70,6 +77,22 @@ export default function StatusLog({ admin = false, entries, returnTo }: { admin?
                 </tbody>
             </table>
         </div>
+    );
+}
+
+// so something an admin did is never mistaken for what was logged. names are only shown to admins
+function Notices({ admin, entry }: { admin: boolean; entry: StatusEntryView }): JSX.Element {
+    const who = (name: string | null | undefined): JSX.Element => admin && name ? <span safe>{name}</span> : <>an admin</>;
+    return (
+        <>
+            {entry.added && <div class="small text-info">added by hand by {who(entry.added_by)}</div>}
+            {entry.merged_from !== null && <div class="small text-info">merged from {entry.merged_from} entries by {who(entry.merged_by)}</div>}
+            {admin && entry.hidden_at && (
+                <div class="small text-body-secondary">
+                    hidden{entry.merged_into ? <> (merged into #{entry.merged_into})</> : ""} by <span safe>{entry.hidden_by ?? "?"}</span>, <Time date={new Date(entry.hidden_at)} />
+                </div>
+            )}
+        </>
     );
 }
 

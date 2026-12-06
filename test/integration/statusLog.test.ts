@@ -122,3 +122,63 @@ test("the log is paged in the same order, past the end is the last page", async 
     expect(await StatusEntry.paged({ limit: 2, page: -1 })).toMatchObject({ page: 1, pages: 3, total: 6 });
     expect(await StatusEntry.paged({ incomplete: true })).toMatchObject({ page: 1, pages: 1 });
 });
+
+test("merging makes a new entry covering all of their time, and hides them", async () => {
+    const at = (hour: number): Date => new Date(Date.UTC(2026, 11, 1, hour));
+    const a = await logStatus({ kind: "ingester", level: "warning", message: "froze for 70s and was restarted", started_at: at(1), ended_at: at(2), details: { errors: ["one"] } });
+    const b = await logStatus({ kind: "ingester", level: "error", message: "froze for 90s and was restarted", started_at: at(5), ended_at: at(6), details: { errors: ["one", "two"] } });
+    const c = await logStatus({ kind: "ingester", level: "error", message: "froze for 80s and was restarted", started_at: at(3), ended_at: at(4), completed: true });
+    const other = await logStatus({ kind: "feed_outage", source: "tags", level: "error", message: "failing" });
+    const ongoing = await logStatus({ kind: "ingester", level: "error", message: "frozen", ended_at: null });
+
+    expect(await StatusEntry.merge([a.id], null, "someone")).toBe("notEnough");
+    expect(await StatusEntry.merge([a.id, other.id], null, "someone")).toBe("different");
+    expect(await StatusEntry.merge([a.id, ongoing.id], null, "someone")).toBe("ongoing");
+
+    const merged = await StatusEntry.merge([b.id, c.id, a.id], null, "someone");
+    if (typeof merged === "string") throw new Error(merged);
+    expect(merged).toMatchObject({ kind: "ingester", level: "error", message: "froze for 70s and was restarted, and 2 more", started_at: at(1), ended_at: at(6), completed_at: null, merged_by: "someone", added_by: null });
+    expect(merged.details.errors).toEqual(["one", "two"]);
+    expect((merged.details.merged as Array<{ id: number }>).map(entry => entry.id)).toEqual([a.id, c.id, b.id]);
+    expect(merged.view().merged_from).toBe(3);
+
+    // the originals are untouched, just hidden
+    expect((await all()).map(entry => entry.id).toSorted()).toEqual([merged.id, other.id, ongoing.id].toSorted());
+    const hidden = await StatusEntry.list({ hidden: true });
+    expect(hidden.map(entry => entry.id).toSorted()).toEqual([a.id, b.id, c.id].toSorted());
+    expect(hidden.every(entry => entry.merged_into === merged.id && entry.hidden_by === "someone")).toBe(true);
+    expect(hidden.find(entry => entry.id === a.id)).toMatchObject({ message: a.message, level: "warning" });
+
+    // merging a merged one again keeps the originals, and all completed ones make a completed one
+    const d = await logStatus({ kind: "ingester", level: "info", message: "froze", started_at: at(7) });
+    await StatusEntry.complete([merged.id], "someone");
+    const again = await StatusEntry.merge([merged.id, d.id], "froze 4 times", "someone");
+    if (typeof again === "string") throw new Error(again);
+    expect(again).toMatchObject({ message: "froze 4 times", ended_at: at(7), completed_by: "someone" });
+    expect(again.details.merged as Array<unknown>).toHaveLength(4);
+});
+
+test("entries are hidden rather than deleted, ongoing ones can't be, and they can be unhidden", async () => {
+    const done = await logStatus({ kind: "feed_skipped", source: "posts", level: "warning", message: "skipped" });
+    const ongoing = await logStatus({ kind: "feed_outage", source: "tags", level: "error", message: "failing", ended_at: null });
+    expect(await StatusEntry.incompleteCount()).toBe(2);
+    expect(await StatusEntry.hide([done.id, ongoing.id], "someone")).toBe(1);
+    expect((await all()).map(entry => entry.id)).toEqual([ongoing.id]);
+    expect(await StatusEntry.incompleteCount()).toBe(1);
+    expect((await StatusEntry.paged({ hidden: true })).total).toBe(1);
+    // nothing to hide twice
+    expect(await StatusEntry.hide([done.id], "someone")).toBe(0);
+
+    expect(await StatusEntry.unhide([done.id])).toBe(1);
+    const [back] = await StatusEntry.whereIn("id", [done.id]);
+    expect(back).toMatchObject({ hidden_at: null, hidden_by: null, message: "skipped" });
+    expect(await all()).toHaveLength(2);
+});
+
+test("entries added by hand say who added them, everyone sees that one was", async () => {
+    const entry = await logStatus({ kind: "ingester", level: "error", message: "the box lost power", added_by: "someone" });
+    expect(entry.view()).toMatchObject({ added: true, merged_from: null });
+    expect(entry.view()).not.toHaveProperty("added_by");
+    expect(entry.view(true)).toMatchObject({ added_by: "someone" });
+    expect((await logStatus({ kind: "ingester", level: "info", message: "started" })).view().added).toBe(false);
+});

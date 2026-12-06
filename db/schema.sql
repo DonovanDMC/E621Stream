@@ -286,7 +286,12 @@ CREATE TABLE public.status_entries (
     ended_at timestamp with time zone,
     completed_at timestamp with time zone,
     completed_by text,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    added_by text,
+    merged_by text,
+    hidden_at timestamp with time zone,
+    hidden_by text,
+    merged_into bigint
 );
 
 
@@ -609,4 +614,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261126205135'),
     ('20261128224532'),
     ('20261130034145'),
-    ('20261201140000');
+    ('20261201140000'),
+    ('20261206215044');

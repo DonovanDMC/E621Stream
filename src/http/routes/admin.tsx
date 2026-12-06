@@ -4,7 +4,7 @@ import z from "zod";
 
 import GatewayConfig from "../../config/GatewayConfig.ts";
 import OAuthLink from "../../db/models/OAuthLink.ts";
-import StatusEntry from "../../db/models/StatusEntry.ts";
+import StatusEntry, { STATUS_LEVELS } from "../../db/models/StatusEntry.ts";
 import User from "../../db/models/User.ts";
 import { ban, drop, listBans, unban } from "../../gateway/management.ts";
 import { listClients } from "../../gateway/presence.ts";
@@ -18,6 +18,7 @@ import { RECOVERABLE } from "../../ingester/recovery.ts";
 import { FEED_NAMES } from "../../ingester/sources.ts";
 import { MAX_BAN_REASON_LENGTH, MESSAGE_LIMIT_MAX, MESSAGE_LIMIT_MIN, SLOW_MODE_MAX_SCALE, SLOW_MODE_MIN_SCALE } from "../../util/Constants.ts";
 import I18n from "../../util/I18n.ts";
+import { logStatus } from "../../util/statusLog.ts";
 import { returnPath } from "../../util/util.ts";
 import { getDatabaseStats } from "../DatabaseStats.ts";
 import { flashWithRedirect } from "../Flash.ts";
@@ -125,9 +126,9 @@ Router.new("/admin/status", "GET")
     .use(loginRequired("admin"))
     .handle(async (req) => {
         const params = new URL(req.url).searchParams;
-        const incomplete = params.get("incomplete") === "1";
-        const [log, open] = await Promise.all([StatusEntry.paged({ incomplete, limit: STATUS_PER_PAGE, page: Number(params.get("page")) || 1 }), StatusEntry.incompleteCount()]);
-        return render(<StatusEntries entries={log.entries.map(entry => entry.view(true))} incomplete={incomplete} open={open} page={log.page} pages={log.pages} total={log.total} />);
+        const incomplete = params.get("incomplete") === "1", hidden = params.get("hidden") === "1";
+        const [log, open] = await Promise.all([StatusEntry.paged({ hidden, incomplete, limit: STATUS_PER_PAGE, page: Number(params.get("page")) || 1 }), StatusEntry.incompleteCount()]);
+        return render(<StatusEntries entries={log.entries.map(entry => entry.view(true))} hidden={hidden} incomplete={incomplete} open={open} page={log.page} pages={log.pages} total={log.total} />);
     });
 
 const statusEntry = z.object({ id: z.coerce.number(), return_to: optional });
@@ -162,6 +163,79 @@ Router.new("/admin/status/complete-all", "POST")
         const count = await StatusEntry.completeAll(await adminName(req.user));
         Debug("http:admin", `#${req.user.id} completed ${count} status entries`);
         return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusCompletedAll", { count }));
+    });
+
+const MERGE_ERRORS = { different: "web.admin.status.different", notEnough: "web.admin.status.notEnough", ongoing: "web.admin.status.ongoing" } as const;
+
+// repeated fields come in as an array, a single one doesn't
+const statusIDs = z.union([z.string(), z.array(z.string())]).optional().transform(value => [value ?? []].flat().map(Number).filter(Number.isInteger));
+
+// nothing is deleted, hidden ones can be looked at and unhidden
+Router.new("/admin/status/hide", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => z.object({ id: statusIDs, return_to: optional }).parse(raw) }))
+    .handle(async (req) => {
+        const { id: ids, return_to: returnTo } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        if (ids.length === 0) return flashWithRedirect(back, "warning", I18n.t("web.admin.status.noneSelected"));
+        const count = await StatusEntry.hide(ids, await adminName(req.user));
+        Debug("http:admin", `#${req.user.id} hid status entries ${ids.join(", ")}`);
+        if (count === 0) return flashWithRedirect(back, "warning", I18n.t("web.admin.status.noneHidden"));
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusHidden", { count }));
+    });
+
+Router.new("/admin/status/unhide", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => z.object({ id: statusIDs, return_to: optional }).parse(raw) }))
+    .handle(async (req) => {
+        const { id: ids, return_to: returnTo } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        const count = await StatusEntry.unhide(ids);
+        Debug("http:admin", `#${req.user.id} unhid status entries ${ids.join(", ")}`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusUnhidden", { count }));
+    });
+
+Router.new("/admin/status/merge", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({ accept: ["urlencoded"], parse: raw => z.object({ id: statusIDs, message: optional, return_to: optional }).parse(raw) }))
+    .handle(async (req) => {
+        const { id: ids, message, return_to: returnTo } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        const merged = await StatusEntry.merge(ids, message ?? null, await adminName(req.user));
+        if (typeof merged === "string") return flashWithRedirect(back, "warning", I18n.t(MERGE_ERRORS[merged]));
+        Debug("http:admin", `#${req.user.id} merged status entries ${ids.join(", ")} into ${merged.id}`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusMerged", { count: ids.length, id: merged.id }));
+    });
+
+Router.new("/admin/status/create", "POST")
+    .use(loginRequired("admin"))
+    .use(Middleware.BodyParser({
+        accept: ["urlencoded"],
+        parse(raw) {
+            const schema = z.object({
+                kind: z.string().trim().min(1),
+                source: optional,
+                level: z.enum(STATUS_LEVELS),
+                message: z.string().trim().min(1),
+                started_at: optional,
+                ended_at: optional,
+                ongoing: z.literal("1").optional(),
+                return_to: optional,
+            });
+            return schema.parse(raw);
+        },
+    }))
+    .handle(async (req) => {
+        const { ended_at: endedAt, kind, level, message, ongoing, return_to: returnTo, source, started_at: startedAt } = req.parsedBody;
+        const back = returnPath(returnTo, "/admin/status");
+        const started = parseTime(startedAt ?? undefined, new Date());
+        // left empty, it happened all at once
+        const ended = ongoing ? null : parseTime(endedAt ?? undefined, started);
+        if (Number.isNaN(started.getTime()) || (ended !== null && Number.isNaN(ended.getTime()))) return flashWithRedirect(back, "error", I18n.t("web.admin.recovery.invalidTime"));
+        if (ended !== null && ended < started) return flashWithRedirect(back, "error", I18n.t("web.admin.recovery.backwards"));
+        const entry = await logStatus({ kind, source: source ?? null, level, message, started_at: started, ended_at: ended, added_by: await adminName(req.user) });
+        Debug("http:admin", `#${req.user.id} added status entry ${entry.id}`);
+        return flashWithRedirect(back, "success", I18n.t("web.admin.success.statusCreated", { id: entry.id }));
     });
 
 Router.new("/admin/message-limit", "POST")

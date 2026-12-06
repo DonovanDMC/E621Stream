@@ -12,6 +12,8 @@ const PRUNE_MS = 60 * 60 * 1000;
 export const RECOVERABLE_KINDS = ["feed_outage", "feed_skipped"];
 
 export interface StatusOptions {
+    /** The admin who added it by hand */
+    added_by?: string | null;
     /** Info is completed from the start, there's nothing to do about it */
     completed?: boolean;
     details?: Record<string, unknown>;
@@ -24,7 +26,7 @@ export interface StatusOptions {
 }
 
 /** Logs something that's already happened, or with ended_at null something that's still going on */
-export async function logStatus({ completed, details = {}, ended_at: endedAt, kind, level, message, source = null, started_at: startedAt = new Date() }: StatusOptions): Promise<StatusEntry> {
+export async function logStatus({ added_by: addedBy = null, completed, details = {}, ended_at: endedAt, kind, level, message, source = null, started_at: startedAt = new Date() }: StatusOptions): Promise<StatusEntry> {
     const done = completed ?? level === "info";
     return StatusEntry.create({
         kind,
@@ -35,6 +37,7 @@ export async function logStatus({ completed, details = {}, ended_at: endedAt, ki
         started_at: startedAt,
         ended_at: endedAt === undefined ? startedAt : endedAt,
         completed_at: done ? new Date() : null,
+        added_by: addedBy,
     });
 }
 

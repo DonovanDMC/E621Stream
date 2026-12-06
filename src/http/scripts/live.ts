@@ -3,6 +3,7 @@ import * as Turbo from "@hotwired/turbo";
 
 // underscored, so it isn't built as a page script of its own
 import RefreshController from "./_refresh.ts";
+import SelectController from "./_select.ts";
 
 // only frames, links and forms work the way they always have
 Turbo.session.drive = false;
@@ -15,4 +16,6 @@ document.addEventListener("turbo:before-morph-attribute", (event) => {
     if (target.matches(".collapse, [data-bs-toggle=collapse]") && ["class", "aria-expanded"].includes(attributeName)) event.preventDefault();
 });
 
-Application.start().register("refresh", RefreshController);
+const app = Application.start();
+app.register("refresh", RefreshController);
+app.register("select", SelectController);
