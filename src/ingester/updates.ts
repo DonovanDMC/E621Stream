@@ -137,7 +137,9 @@ export function changed(fields: Array<string>, before: object, after: object): b
 
 export function membership(before: unknown, after: unknown): { added: Array<number>; removed: Array<number> } {
     const a = Array.isArray(before) ? before as Array<number> : [], b = Array.isArray(after) ? after as Array<number> : [];
-    return { added: b.filter(id => !a.includes(id)), removed: a.filter(id => !b.includes(id)) };
+    // sets can hold over a million posts, includes on each of those took hours
+    const inA = new Set(a), inB = new Set(b);
+    return { added: b.filter(id => !inA.has(id)), removed: a.filter(id => !inB.has(id)) };
 }
 
 /** Finds changes to records by comparing them with their snapshots */

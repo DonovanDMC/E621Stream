@@ -66,6 +66,8 @@ describe("updates", () => {
     test("membership", () => {
         expect(membership([1, 2, 3], [2, 3, 4])).toEqual({ added: [4], removed: [1] });
         expect(membership(undefined, [1])).toEqual({ added: [1], removed: [] });
+        const big = Array.from({ length: 1_200_000 }, (_, i) => i);
+        expect(membership(big, big.slice(1))).toEqual({ added: [], removed: [0] });
     });
 });
 
