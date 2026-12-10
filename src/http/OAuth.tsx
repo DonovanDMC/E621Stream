@@ -99,6 +99,8 @@ export async function callback(req: BunRequest, ip: string): Promise<Response> {
             return render(<GenericError title="Login Failed" message="Authorization failed, try again later." />, 502);
         }
     }
+    // scope is left out of the response when it's what was asked for (or blank)
+    token.scope ||= PURPOSE_SCOPE_MAP[purpose].join(" ");
 
     const full = token.scope.split(" ").includes("full");
     let result: LookupResult;
@@ -194,6 +196,7 @@ async function refreshLink(userID: number): Promise<void> {
             await unlink(userID, "refresh token rejected");
             return;
         }
+        token.scope ||= link.scopes.join(" ");
         // saved before the new access token is used, using it revokes the old refresh token
         await link.updateTokens(token);
         let result: LookupResult;
