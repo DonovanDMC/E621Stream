@@ -67,7 +67,7 @@ export default function StatusLog({ admin = false, entries, returnTo, selectForm
                                 <td class="text-break">
                                     <div safe>{entry.message}</div>
                                     {skipped && <div class="small text-danger">skipped <Time date={new Date(skipped.from)} /> to <Time date={new Date(skipped.to)} /></div>}
-                                    {errorsOf(entry).map(error => <div class="small text-body-secondary" safe>{error}</div>)}
+                                    {errorsOf(entry).map((error, index) => <ErrorText error={error} id={`status-${entry.id}-error-${index}`} />)}
                                     <Notices admin={admin} entry={entry} />
                                 </td>
                                 <td><State admin={admin} entry={entry} returnTo={returnTo} /></td>
@@ -77,6 +77,18 @@ export default function StatusLog({ admin = false, entries, returnTo, selectForm
                 </tbody>
             </table>
         </div>
+    );
+}
+
+// the id keeps the right one open when a refresh adds rows above it
+function ErrorText({ error, id }: { error: string; id: string }): JSX.Element {
+    const [first = "", ...rest] = error.trim().split(/\r?\n/);
+    if (rest.length === 0) return <div class="small text-body-secondary" safe>{first}</div>;
+    return (
+        <details id={id} class="small text-body-secondary">
+            <summary safe>{first}</summary>
+            <div class="status-error" safe>{rest.join("\n")}</div>
+        </details>
     );
 }
 

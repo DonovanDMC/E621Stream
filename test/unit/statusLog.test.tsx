@@ -86,3 +86,11 @@ test("added and merged entries are marked, with names only for admins", async ()
     expect(html).toContain("merged from 32 entries by an admin");
     expect(html).not.toContain("someone");
 });
+
+test("errors over one line are collapsed to the first", async () => {
+    const html = await <StatusLog entries={[entry({ id: 1, details: { errors: ["Error: one line\n", "Error: 409\n<!doctype html>\n<html>"] } })]} />;
+    expect(html.match(/<details/g)).toHaveLength(1);
+    expect(html).toContain("<div class=\"small text-body-secondary\">Error: one line</div>");
+    expect(html).toContain("<summary>Error: 409</summary>");
+    expect(html).toContain("&lt;!doctype html&gt;\n&lt;html&gt;");
+});

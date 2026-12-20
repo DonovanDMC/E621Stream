@@ -19,3 +19,7 @@
 .status-failing > td {
     --bs-table-bg: rgba(var(--bs-danger-rgb), 0.15);
 }
+
+.status-error {
+    white-space: pre-wrap;
+}

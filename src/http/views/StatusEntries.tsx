@@ -28,7 +28,7 @@ export default function StatusEntries({ entries, hidden, incomplete, open, page,
     // completing one comes back to the same page
     const here = url({ hidden, incomplete, page });
     return (
-        <Main title="Status Log" scripts={["live"]}>
+        <Main title="Status Log" scripts={["live"]} styles={["pages/status"]}>
             <Live id="status-log" seconds={15}>
                 <h1 class="h3">{hidden ? "Hidden Status Log Entries" : "Status Log"} ({total})</h1>
                 <p class="text-body-secondary">
