@@ -7,22 +7,24 @@ export interface HeadProps {
     scripts?: Array<string>;
     /** Relative to the styles folder, like `pages/not-found` */
     styles?: Array<string>;
-    title: string;
+    /** Gets " - E621Stream" added, leave out for just the site name */
+    title?: string;
 }
 
 const DEFAULT_DESCRIPTION = "A (mostly) live WebSocket stream of what's happening on e621.";
 
 export default function Head({ description = DEFAULT_DESCRIPTION, scripts = [], styles = [], title }: HeadProps): JSX.Element {
+    const fullTitle = title === undefined ? "E621Stream" : `${title} - E621Stream`;
     return (
         <head>
             <meta charset="UTF-8" />
-            <title safe>{title}</title>
+            <title safe>{fullTitle}</title>
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
             <meta name="description" content={description} />
             <meta name="theme-color" content="#a9cbea" />
             <meta property="og:site_name" content="E621Stream" />
             <meta property="og:type" content="website" />
-            <meta property="og:title" content={title} />
+            <meta property="og:title" content={fullTitle} />
             <meta property="og:description" content={description} />
             <meta property="og:image" content={new URL("/icon.png", Config.publicURL).href} />
             <link rel="icon" href="/favicon.ico" />

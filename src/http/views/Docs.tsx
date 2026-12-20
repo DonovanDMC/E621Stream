@@ -4,7 +4,7 @@ import Main from "./layouts/Main.tsx";
 
 export default function Docs({ page }: { page: DocPage }): JSX.Element {
     return (
-        <Main title={page.name === "index" ? "E621Stream" : `${page.title} - E621Stream`} styles={["pages/docs"]}>
+        <Main title={page.name === "index" ? undefined : page.title} styles={["pages/docs"]}>
             <div class="row g-4">
                 <nav class="col-12 col-lg-2 docs-nav" aria-label="Docs">
                     <ul class="nav flex-lg-column">
