@@ -1,9 +1,10 @@
 import Config from "../config/Config.ts";
 import GatewayConfig from "../config/GatewayConfig.ts";
+import IngesterConfig from "../config/IngesterConfig.ts";
 import { EVENT_TYPES } from "../gateway/events.ts";
 import { filtersFor } from "../gateway/filter.ts";
 import { PROTOCOL_VERSION, SUPPORTED_PROTOCOL_VERSIONS } from "../gateway/protocol.ts";
-import { STORED_RESOURCES } from "../ingester/sources.ts";
+import { FEED_SOURCES, STORED_RESOURCES } from "../ingester/sources.ts";
 import { GATEWAY_NONCE_LIMIT, MAX_FILTER_IDs, MAX_FILTER_TAGS } from "../util/Constants.ts";
 
 export interface DocHeading {
@@ -49,6 +50,17 @@ function filterTable(): string {
     return ["| event | filters |", "|---|---|", ...[...rows].map(([key, types]) => `| ${types.join(", ")} | ${key.split("|")[1]} |`)].join("\n");
 }
 
+function duration(ms: number): string {
+    const seconds = Math.round(ms / 1000);
+    if (seconds < 60 || seconds % 60 !== 0) return `${seconds} second${seconds === 1 ? "" : "s"}`;
+    return `${seconds / 60} minute${seconds === 60 ? "" : "s"}`;
+}
+
+function pollRange(): string {
+    const intervals = FEED_SOURCES.map(source => source.intervalMS * IngesterConfig.pollIntervalScale);
+    return `${duration(Math.min(...intervals))} to ${duration(Math.max(...intervals))}`;
+}
+
 function replay(): string {
     return Config.replayPeriod === 0 ? "Every event is kept." : `Events are kept for ${Config.replayPeriod} hours.`;
 }
@@ -67,6 +79,7 @@ const VALUES: Record<string, () => string> = {
     max_subscriptions: () => String(GatewayConfig.maxSubscriptions),
     messages_per_minute: () => String(GatewayConfig.maxMessagesPerMinute),
     nonce_limit: () => String(GATEWAY_NONCE_LIMIT),
+    poll_range: pollRange,
     private_poll: () => String(Math.round(GatewayConfig.privatePollInterval / 1000)),
     protocol_version: () => String(PROTOCOL_VERSION),
     public_url: () => Config.publicURL,

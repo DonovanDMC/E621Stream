@@ -1,6 +1,6 @@
 # E621Stream
 
-A (mostly) live WebSocket stream of what's happening on e621. Uploads, edits, tag changes, comments, forum posts, flags, approvals, deletions, pools, sets, wiki pages, artists, users, bans, and a lot more. Feeds are polled every 5-120 seconds depending on what they are, and you only get what you subscribe to.
+A (mostly) live WebSocket stream of what's happening on e621. Uploads, edits, tag changes, comments, forum posts, flags, approvals, deletions, pools, sets, wiki pages, artists, users, bans, and a lot more. Feeds are polled every {{poll_range}} depending on what they are, and you only get what you subscribe to.
 
 ```
 {{ws_url}}?v={{protocol_version}}
