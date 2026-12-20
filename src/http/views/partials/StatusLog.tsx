@@ -115,7 +115,13 @@ function State({ admin, entry, returnTo }: { admin: boolean; entry: StatusEntryV
             <>
                 <span class="text-success">completed</span>
                 {/* info is completed when it's logged, so there's nobody to show */}
-                {admin && entry.completed_by && <div class="small text-body-secondary">by <span safe>{entry.completed_by}</span>, <Time date={new Date(entry.completed_at)} /></div>}
+                {/* the date sets the column's width, names can be up to 32 characters so they wrap instead */}
+                {admin && entry.completed_by && (
+                    <div class="small text-body-secondary">
+                        <div class="text-break">by <span safe>{entry.completed_by}</span></div>
+                        <div class="text-nowrap"><Time date={new Date(entry.completed_at)} /></div>
+                    </div>
+                )}
                 {admin && entry.level !== "info" && <div class="mt-1"><FormButton action="/admin/status/reopen" buttonClass="btn-outline-secondary" fields={fields} text="Reopen" /></div>}
             </>
         );
