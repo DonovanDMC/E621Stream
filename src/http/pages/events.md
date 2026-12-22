@@ -94,6 +94,9 @@ Hidden & deleted records disappear from the api, so these come from the mod acti
 | event | mod action | data |
 |---|---|---|
 | `comment.hide`, `comment.destroy` | `comment_hide`, `comment_delete` | `{ id }` |
+| `blip.delete`, `blip.destroy` | `blip_delete`, `blip_destroy` | `{ id }` |
+| `blip.undelete` | `blip_undelete` | the blip |
+| `blip.update` | `blip_update` | the blip, fetched again since the new body isn't logged. Delete, undelete and update are only logged when someone else does it, the owner doing it won't send these |
 | `comment.unhide` | `comment_unhide` | the comment |
 | `forum_topic.hide`, `forum_topic.destroy` | `forum_topic_hide`, `forum_topic_delete` | `{ id }` |
 | `forum_topic.unhide` | `forum_topic_unhide` | the topic |

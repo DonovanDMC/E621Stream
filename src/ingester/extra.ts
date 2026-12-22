@@ -156,6 +156,17 @@ function userRefetched(type: "user.destroy" | "user.update"): Handler {
     };
 }
 
+// the new body isn't logged
+async function blipUpdated(values: Values): Promise<Array<Extra>> {
+    const id = idOf(values, "blip_id");
+    if (id === null) return [];
+    const blip = await request("blips lookup", () => e621.blips.get(id));
+    if (!blip) return [];
+    const before = await getSnapshot("blip", id);
+    await saveSnapshot("blip", blip);
+    return one("blip.update", blip, previous(before));
+}
+
 // only the name is logged
 async function tagDestroyed(values: Values): Promise<Array<Extra>> {
     if (typeof values.name !== "string") return [];
@@ -204,6 +215,7 @@ function postVersion(type: "post_version.hide" | "post_version.unhide"): Handler
 
 /** Mod actions that destroy a record, which is in values under key */
 export const DESTROYING_ACTIONS = [
+    { action: "blip_destroy", type: "blip.destroy", resource: "blip", key: "blip_id" },
     { action: "comment_delete", type: "comment.destroy", resource: "comment", key: "comment_id" },
     { action: "forum_topic_delete", type: "forum_topic.destroy", resource: "forum_topic", key: "forum_topic_id" },
     { action: "forum_post_delete", type: "forum_post.destroy", resource: "forum_post", key: "forum_post_id" },
@@ -218,6 +230,9 @@ export const DESTROYING_ACTIONS = [
 
 const MOD_ACTIONS: Partial<Record<E621.ModAction["action"], Handler>> = {
     ...Object.fromEntries(DESTROYING_ACTIONS.map(({ action, key, resource, type }) => [action, removed(type, resource, key)])),
+    blip_delete: hidden("blip.delete", "blip", "blip_id", { is_deleted: true }),
+    blip_undelete: changed("blip.undelete", "blip", "blip_id", () => ({ is_deleted: false })),
+    blip_update: blipUpdated,
     comment_hide: hidden("comment.hide", "comment", "comment_id", { is_hidden: true }),
     comment_unhide: changed("comment.unhide", "comment", "comment_id", () => ({ is_hidden: false })),
     forum_topic_hide: hidden("forum_topic.hide", "forum_topic", "forum_topic_id", { is_hidden: true }),
