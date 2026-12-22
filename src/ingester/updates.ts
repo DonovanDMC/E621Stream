@@ -17,7 +17,7 @@ const OVERLAP_MS = 5000;
 // an update this soon after being made is still the create
 const CREATION_SLACK_MS = 2000;
 
-type UpdateEvent = "bulk_update_request.update" | "comment.update" | "forum_post.update" | "forum_topic.update" | "help_page.update" | "news_update.update"
+type UpdateEvent = "blip.update" | "bulk_update_request.update" | "comment.update" | "forum_post.update" | "forum_topic.update" | "help_page.update" | "news_update.update"
     | "post_deletion.update" | "post_flag.update" | "post_replacement.update" | "post_set.update" | "tag_alias.update" | "tag_implication.update" | "takedown.update" | "upload_url_rule.update"
     | "upload_whitelist.update";
 type UpdateRecord = EventTypeDataMap[UpdateEvent] & Item;
@@ -109,6 +109,8 @@ export const UPDATES: Array<UpdateSource> = [
     // forum posts ignore updated_at ordering, so recent ones are rescanned
     // https://github.com/e621ng/e621ng/pull/2716
     { name: "forum_post_updates", resource: "forum_post", event: "forum_post.update", fields: ["body", "is_hidden", "warning_type", "warning_user_id"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.forumPosts.search(o) },
+    // owners can only edit for 5 minutes after posting, and admin edits are mod actions, so the newest few are enough
+    { name: "blip_updates", resource: "blip", event: "blip.update", fields: ["body", "warning_type", "warning_user_id"], mode: "window", pages: 1, intervalMS: 60_000, unknownChanges: false, search: o => e621.blips.search(o) },
     { name: "forum_topic_updates", resource: "forum_topic", event: "forum_topic.update", fields: ["title", "category_id", "is_hidden", "is_locked", "is_sticky"], mode: "ordered", pages: 5, intervalMS: 60_000, unknownChanges: false, search: o => e621.forumTopics.search({ ...o, order: "updated_at_desc" }) },
     { name: "tag_alias_updates", resource: "tag_alias", event: "tag_alias.update", fields: requestFields, context: requestContext(["tag_alias_create", "tag_alias_update", "tag_alias_undo"], "alias_id"), mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.tagAliases.search({ ...o, order: "updated_at" }) },
     { name: "tag_implication_updates", resource: "tag_implication", event: "tag_implication.update", fields: requestFields, context: requestContext(["tag_implication_create", "tag_implication_update", "tag_implication_undo"], "implication_id"), mode: "ordered", pages: 5, intervalMS: 120_000, unknownChanges: true, search: o => e621.tagImplications.search({ ...o, order: "updated_at" }) },

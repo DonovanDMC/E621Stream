@@ -114,3 +114,17 @@ describe("post flag updates", () => {
         expect((await getSnapshot("post_flag", 1))?.is_resolved).toBe(true);
     });
 });
+
+describe("blip updates", () => {
+    const blip = (id: number, body: string): object => ({ id, body, creator_id: 5, updater_id: 5, response_to: null, is_deleted: false, warning_type: null, warning_user_id: null, created_at: at(3), updated_at: at(1) });
+
+    test("an owner's edit is sent", async () => {
+        let list = [blip(2, "hello there"), blip(1, "first one")];
+        const blips = feed("blip_updates", () => list);
+        await blips.poll();
+        list = [blip(2, "hello there, edited"), blip(1, "first one")];
+        expect((await blips.poll()).published).toBe(1);
+        const [sent] = await events();
+        expect(sent).toMatchObject({ type: "blip.update", data: { id: 2, body: "hello there, edited", updater_id: 5 } });
+    });
+});

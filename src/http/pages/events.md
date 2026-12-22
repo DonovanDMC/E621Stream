@@ -54,6 +54,7 @@ Everything else is compared against our copy. It's only sent when one of these f
 |---|---|---|
 | `comment.update` | `body`, `is_hidden`, `is_sticky`, `warning_type`, `warning_user_id` | by `updated_at`, every minute |
 | `forum_post.update` | `body`, `is_hidden`, `warning_type`, `warning_user_id` | the newest 320, every minute |
+| `blip.update` | `body`, `warning_type`, `warning_user_id` | the newest 320, every minute. Owners can only edit for 5 minutes after posting, so this catches all of theirs |
 | `forum_topic.update` | `title`, `category_id`, `is_hidden`, `is_locked`, `is_sticky` | by `updated_at`, every minute |
 | `tag_alias.update`, `tag_implication.update` | `status`, `antecedent_name`, `consequent_name`, `reason`, `approver_id`, `forum_topic_id` | by `updated_at`, every 2 minutes |
 | `bulk_update_request.update` | `status`, `title`, `script`, `approver_id`, `forum_topic_id` | by `updated_at`, every 2 minutes |
@@ -94,9 +95,9 @@ Hidden & deleted records disappear from the api, so these come from the mod acti
 | event | mod action | data |
 |---|---|---|
 | `comment.hide`, `comment.destroy` | `comment_hide`, `comment_delete` | `{ id }` |
-| `blip.delete`, `blip.destroy` | `blip_delete`, `blip_destroy` | `{ id }` |
+| `blip.delete`, `blip.destroy` | `blip_delete`, `blip_destroy` | `{ id }`. Owners deleting their own blip don't log one, so that won't send `blip.delete` |
 | `blip.undelete` | `blip_undelete` | the blip |
-| `blip.update` | `blip_update` | the blip, fetched again since the new body isn't logged. Delete, undelete and update are only logged when someone else does it, the owner doing it won't send these |
+| `blip.update` | `blip_update` | the blip, fetched again since the new body isn't logged. Only admins can edit other people's blips, owners editing their own are found by [comparing](#compared-with-what-we-last-saw) |
 | `comment.unhide` | `comment_unhide` | the comment |
 | `forum_topic.hide`, `forum_topic.destroy` | `forum_topic_hide`, `forum_topic_delete` | `{ id }` |
 | `forum_topic.unhide` | `forum_topic_unhide` | the topic |

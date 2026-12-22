@@ -1,8 +1,9 @@
-import { beforeEach, expect, test } from "bun:test";
+import { beforeEach, expect, spyOn, test } from "bun:test";
 
 import Snapshot from "../../src/db/models/Snapshot.ts";
 import { getSnapshot, saveSnapshot } from "../../src/gateway/snapshots.ts";
 import { modActionExtra } from "../../src/ingester/extra.ts";
+import { e621 } from "../../src/util/e621.ts";
 import { reset } from "../helpers.ts";
 
 beforeEach(reset);
@@ -24,4 +25,14 @@ test("a destroyed blip is marked", async () => {
     const [destroyed] = await modActionExtra(modAction("blip_destroy", 2));
     expect(destroyed).toMatchObject({ type: "blip.destroy", data: { id: 2 }, context: { updater_id: 77, previous: { body: "hello there" } } });
     expect((await Snapshot.forRequest("blip", [2]))[2]?.destroyed_at).toEqual(new Date("2026-11-10T00:00:00Z"));
+});
+
+test("an edit already sent by the update feed isn't sent again", async () => {
+    await saveSnapshot("blip", blip(3));
+    const get = spyOn(e621.blips, "get").mockResolvedValue(blip(3));
+    try {
+        expect(await modActionExtra(modAction("blip_update", 3))).toEqual([]);
+    } finally {
+        get.mockRestore();
+    }
 });

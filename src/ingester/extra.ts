@@ -164,6 +164,8 @@ async function blipUpdated(values: Values): Promise<Array<Extra>> {
     if (!blip) return [];
     const before = await getSnapshot("blip", id);
     await saveSnapshot("blip", blip);
+    // the update feed may have sent it already
+    if (before?.body === blip.body) return [];
     return one("blip.update", blip, previous(before));
 }
 
