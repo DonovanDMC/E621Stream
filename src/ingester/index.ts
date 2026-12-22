@@ -23,6 +23,7 @@ import { onWake, pollScale, startIdleWatch } from "./idle.ts";
 import { startPostCountWatch } from "./postCount.ts";
 import { PostsFeed } from "./posts.ts";
 import { startRecoveryWatch } from "./recovery.ts";
+import { startSetDestroyWatch } from "./setDestroys.ts";
 import { UpdateFeed, UPDATES } from "./updates.ts";
 import { reportStall, startWatchdog } from "./watchdog.ts";
 
@@ -112,6 +113,7 @@ for (const feed of running) run(feed, health[feed.source.name] ?? {});
 startRecoveryWatch();
 startPostCountWatch();
 startDestroyedBackfill();
+if (!IngesterConfig.disabledSources.includes("post_set_updates")) startSetDestroyWatch();
 await startLatencyWatch();
 if (IngesterConfig.backfillEnabled) startBackfill();
 startDataCounts();

@@ -101,7 +101,7 @@ Hidden & deleted records disappear from the api, so these come from the mod acti
 | `forum_post.unhide` | `forum_post_unhide` | the post |
 | `post_version.hide`, `post_version.unhide` | `post_version_hide`, `post_version_unhide` | `{ id }`, and the version for unhide |
 | `pool.destroy` | `pool_delete` | `{ id }` |
-| `post_set.destroy` | `set_delete` | `{ id }` |
+| `post_set.destroy` | `set_delete` | `{ id }`. Owners deleting their own set don't log one, those are found by looking up every set we have again, 320 a minute, so they can be hours late |
 | `wiki_page.destroy` | `wiki_page_delete` | `{ id }` |
 | `artist.destroy` | `artist_delete` | `{ id }` |
 | `avoid_posting.delete`, `avoid_posting.destroy` | `avoid_posting_delete`, `avoid_posting_destroy` | `{ id }` |
@@ -129,7 +129,7 @@ Some events have a `context` next to `data`, for what the record doesn't say its
 | `mod_action` | everything from a [mod action](#mod-action-events) | `{ id, action, values }`, the mod action it came from. `values` says what was meant to change, like `level_was` and `level` |
 | `updater_id` | `tag_alias.update`, `tag_implication.update`, `help_page.*`, `upload_whitelist.*`, `upload_url_rule.destroy` | the mod action logged for the change. Whitelist ones are matched by `note`, since that's all their mod actions show us. For tag requests without one, whoever approved it when its status changes |
 | `updater_id` | `upload_url_rule.update` | the rule's `updater_id` |
-| `updater_id` | `post_set.update` | the mod action for staff edits, otherwise the owner |
+| `updater_id` | `post_set.update`, `post_set.destroy` | the mod action for staff edits, otherwise the owner |
 | `updater_id` | `bulk_update_request.update` | whoever approved or rejected it, when its status changes |
 | `updater_id` | `post_replacement.update`, `post_replacement.destroy`, `post.destroy` | the post event's creator |
 | `updater_id` | `post.update` | the post version made with the change. Changes that aren't edits, like approvals, don't have one |
