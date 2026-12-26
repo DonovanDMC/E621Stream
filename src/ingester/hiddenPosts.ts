@@ -67,6 +67,16 @@ export async function forgetHidden(ids: Array<number>): Promise<void> {
     if (ids.length !== 0) await Redis.send("ZREM", [hiddenKey, ...ids.map(String)]);
 }
 
+// we can always see our own
+const pendingAge = (post: E621.ExtendedPost): number | null => post.flags.pending && post.uploader_name.toLowerCase() !== Config.e621AuthUser.toLowerCase()
+    ? Date.now() - Date.parse(post.created_at)
+    : null;
+
 /** A pending post this new can only be seen when they aren't being hidden, other than our own */
-export const provesVisible = (post: E621.ExtendedPost): boolean => post.flags.pending && Date.now() - Date.parse(post.created_at) < MIN_HIDDEN_MS
-    && post.uploader_name.toLowerCase() !== Config.e621AuthUser.toLowerCase();
+export const provesVisible = (post: E621.ExtendedPost): boolean => (pendingAge(post) ?? Infinity) < MIN_HIDDEN_MS;
+
+/** The newest pending post we can see just stopped being hidden, so its age is about how long they're hidden for */
+export function estimateHours(posts: Array<E621.ExtendedPost>): number | null {
+    const ages = posts.map(pendingAge).filter(age => age !== null);
+    return ages.length === 0 ? null : Math.floor(Math.min(...ages) / MIN_HIDDEN_MS);
+}

@@ -4,6 +4,7 @@ import Redis from "../db/Redis.ts";
 import { publishNotice, type Notice } from "./events.ts";
 
 const hidingKey = `${Config.redisPrefix}hiding_posts`;
+const hoursKey = `${Config.redisPrefix}hiding_posts:hours`;
 
 export interface HiddenPostsNotice extends Notice<"hidden_posts"> {
     enabled: boolean;
@@ -27,7 +28,18 @@ export async function setHidingPosts(): Promise<void> {
     await publishNotice("hidden_posts", { enabled: true, since });
 }
 
+/** About how many hours they're hidden for, if we've been able to tell */
+export async function getHidingHours(): Promise<number | null> {
+    const hours = await Redis.get(hoursKey);
+    return hours ? Number(hours) : null;
+}
+
+export async function setHidingHours(hours: number): Promise<void> {
+    await Redis.set(hoursKey, String(hours));
+}
+
 export async function clearHidingPosts(): Promise<void> {
+    await Redis.del(hoursKey);
     if (await Redis.del(hidingKey) === 0) return;
     await publishNotice("hidden_posts", { enabled: false, since: new Date().toISOString() });
 }

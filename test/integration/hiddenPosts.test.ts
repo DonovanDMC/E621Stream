@@ -3,7 +3,7 @@ import { UnexpectedResponseError } from "e621";
 
 import Redis, { parseEntry, type StreamEntry } from "../../src/db/Redis.ts";
 import { streamKey } from "../../src/gateway/events.ts";
-import { getHidingPosts, setHidingPosts } from "../../src/gateway/hiddenPosts.ts";
+import { getHidingHours, getHidingPosts, setHidingPosts } from "../../src/gateway/hiddenPosts.ts";
 import { saveSnapshots } from "../../src/gateway/snapshots.ts";
 import { Feed, FEEDS } from "../../src/ingester/feeds.ts";
 import { hiddenAmong, isHiddenPost } from "../../src/ingester/hiddenPosts.ts";
@@ -127,4 +127,21 @@ test("a new pending post we can see means they aren't hidden anymore", async () 
     expect(await getHidingPosts()).toBeNull();
     // it isn't in search with nothing being hidden, so it's gone
     expect((await hiddenAmong([5])).size).toBe(0);
+});
+
+test("the hours are estimated from the newest pending post we can see", async () => {
+    visible = [post(5, { created: (48 * 60) + 20, pending: true }), post(6, { created: 50 * 60, pending: true })];
+    const posts = new PostsFeed();
+    await posts.poll();
+    expect(await getHidingHours()).toBeNull();
+    await setHidingPosts();
+    await posts.poll();
+    expect(await getHidingHours()).toBe(48);
+    // only every so often
+    const searches = search.mock.calls.filter(([options]) => options?.tags?.includes("status:pending")).length;
+    await posts.poll();
+    expect(search.mock.calls.filter(([options]) => options?.tags?.includes("status:pending"))).toHaveLength(searches);
+    visible = [post(1001, { created: 2, pending: true })];
+    await posts.poll();
+    expect(await getHidingHours()).toBeNull();
 });

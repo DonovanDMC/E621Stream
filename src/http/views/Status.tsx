@@ -40,6 +40,7 @@ export default function Status({ data }: { data: StatusData }): JSX.Element {
             <Live id="status" seconds={15}>
                 {data.recovery?.active && <RecoveryNotice recovery={data.recovery} />}
                 <h1 class="h3">E621Stream Status</h1>
+                {data.hidden_posts && <HiddenPostsNotice hidden={data.hidden_posts} />}
                 {data.ingester.slow_poll_scale !== null && <p class="text-info">e621 is responding slowly, so every feed is polled {data.ingester.slow_poll_scale}x slower for now.</p>}
                 {data.latency?.elevated && <p class="text-warning">Requests to e621 have been slow since {ago(data.latency.since)}, the median is {ms(data.latency.p50)}.</p>}
                 <p>
@@ -259,6 +260,15 @@ function RecoveryNotice({ recovery }: { recovery: NonNullable<StatusData["recove
         <div class="alert alert-info">
             We're going back over <Time date={new Date(recovery.from)} /> to <Time date={new Date(recovery.to)} /> for events we missed, they're sent with <code>"recovered": true</code>.
             {" "}{finished} of {recovery.sources.length} source(s) done so far.
+        </div>
+    );
+}
+
+function HiddenPostsNotice({ hidden }: { hidden: NonNullable<StatusData["hidden_posts"]> }): JSX.Element {
+    return (
+        <div class="alert alert-warning">
+            e621 is hiding pending posts for {hidden.hours === null ? "some hours" : `about ${num(hidden.hours)} hour${hidden.hours === 1 ? "" : "s"}`} after they're uploaded, we first noticed <Time date={new Date(hidden.since)} />.
+            {" "}Their <code>post.create</code> is sent once they're approved or that's passed, see <a href="/events#hidden-posts" class="alert-link">Hidden Posts</a>.
         </div>
     );
 }

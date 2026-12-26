@@ -160,6 +160,8 @@ Everyone gets a `hidden_posts` op when we're first denied one, and when new pend
 
 If you connect while it's on, `ready.d.hidden_posts` is `{ since }`, otherwise it's `null`. It's on the stream like [slow mode](/#slow-mode), so its `s` works as a cursor.
 
+The [status page](/status) shows about how many hours they're being hidden for, going by the newest pending post we can see. It's `hidden_posts.hours` in `/status.json`, `null` if we can't tell yet.
+
 ## Private Events
 
 These are polled with your own account while you're connected, and only sent to you.

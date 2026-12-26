@@ -5,6 +5,7 @@ import Backfill from "../db/models/Backfill.ts";
 import StatusEntry, { type StatusEntryView } from "../db/models/StatusEntry.ts";
 import Redis from "../db/Redis.ts";
 import { latestEvent } from "../gateway/events.ts";
+import { getHidingHours, getHidingPosts } from "../gateway/hiddenPosts.ts";
 import { oldestID, splitID, storedCount } from "../gateway/history.ts";
 import { getRecovery, getRecoveryHistory, isActive, type Recovery } from "../gateway/recovery.ts";
 import { getSlowMode } from "../gateway/slowMode.ts";
@@ -97,6 +98,8 @@ export interface StatusData {
     feeds: Array<NamedFeed>;
     gateway: { connections: number };
     generated_at: string;
+    /** Set while e621 is hiding pending posts, hours is an estimate */
+    hidden_posts: { hours: number | null; since: string } | null;
     ingester: { idle: boolean; idle_poll_scale: number; slow_poll_scale: number | null; started_at: string | null; version: string | null };
     latency: Latency | null;
     previous_recoveries: Array<Omit<Recovery, "requested_by">>;
@@ -176,7 +179,7 @@ function hidePerson(recovery: Recovery): Omit<Recovery, "requested_by"> {
 }
 
 async function build(): Promise<Omit<StatusData, "status_log" | "status_log_page">> {
-    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates] = await Promise.all([
+    const [minutes, hours, allTime, retained, oldest, lastEvent, startedAt, ingesterVersion, idle, health, backfill, clients, counts, cursors, since, recovery, history, slow, latency, routeStates, hiding, hidingHours] = await Promise.all([
         recent("minute", 60),
         recent("hour", 24),
         totals(),
@@ -197,6 +200,8 @@ async function build(): Promise<Omit<StatusData, "status_log" | "status_log_page
         getSlowMode(),
         getLatency(),
         getRouteStates(),
+        getHidingPosts(),
+        getHidingHours(),
     ]);
     const feeds = Object.entries(health).map(([name, feed]) => ({ name, ...feed })).toSorted((a, b) => a.name.localeCompare(b.name));
     const hour = add(minutes.map(m => m.counts)), day = add(hours.map(h => h.counts));
@@ -211,6 +216,7 @@ async function build(): Promise<Omit<StatusData, "status_log" | "status_log_page
         version: Config.version,
         ingester: { started_at: startedAt, version: ingesterVersion, idle: idle === "true", idle_poll_scale: IngesterConfig.idlePollScale, slow_poll_scale: slow?.scale ?? null },
         gateway: { connections: clients },
+        hidden_posts: hiding && { since: hiding.since, hours: hidingHours },
         latency,
         requests: {
             ...totalsOf(requestsOf, hour, day, allTime),

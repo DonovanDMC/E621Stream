@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
 import { EVENT_TYPES } from "../../src/gateway/events.ts";
+import { setHidingHours, setHidingPosts } from "../../src/gateway/hiddenPosts.ts";
 import { STORED_RESOURCES } from "../../src/ingester/sources.ts";
 import { logStatus } from "../../src/util/statusLog.ts";
 import { reset, startService, stopService } from "../helpers.ts";
@@ -12,6 +13,8 @@ beforeAll(async () => {
     await reset();
     await logStatus({ kind: "feed_outage", source: "posts", level: "error", message: "failed 2 times", details: { failures: 2, errors: ["<b>boom</b>"] }, ended_at: null });
     await logStatus({ kind: "feed_skipped", source: "tags", level: "warning", message: "skipped", details: { skipped: { from: "2026-11-01T00:00:00.000Z", to: "2026-11-01T00:05:00.000Z" } } });
+    await setHidingPosts();
+    await setHidingHours(48);
     server = await startService("src/http/index.tsx", URL, { HTTP_PORT: String(PORT) });
 });
 afterAll(async () => stopService(server));
@@ -55,6 +58,11 @@ test("the status log is shown, without who completed things", async () => {
     expect(page).toContain("ongoing");
     expect(page).toContain("&lt;b&gt;boom&lt;/b&gt;");
     expect(page).toContain("2026-11-01 00:05 UTC");
+});
+
+test("the status page says when posts are being hidden", async () => {
+    expect(await (await get("/status.json")).json()).toMatchObject({ hidden_posts: { hours: 48 } });
+    expect(await (await get("/status")).text()).toContain("for about 48 hours after");
 });
 
 describe("pages", () => {

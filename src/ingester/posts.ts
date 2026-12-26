@@ -4,12 +4,12 @@ import Config from "../config/Config.ts";
 import PostVersionIndex from "../db/models/PostVersionIndex.ts";
 import Redis from "../db/Redis.ts";
 import { publish } from "../gateway/events.ts";
-import { clearHidingPosts, getHidingPosts } from "../gateway/hiddenPosts.ts";
+import { clearHidingPosts, getHidingPosts, setHidingHours } from "../gateway/hiddenPosts.ts";
 import { getRecovery, isActive } from "../gateway/recovery.ts";
 import { getSnapshots, saveSnapshots } from "../gateway/snapshots.ts";
 import { e621, request, withPriority } from "../util/e621.ts";
 
-import { forgetHidden, hiddenAmong, oldestHidden, provesVisible } from "./hiddenPosts.ts";
+import { estimateHours, forgetHidden, hiddenAmong, oldestHidden, provesVisible } from "./hiddenPosts.ts";
 import { searchPosts } from "./tagCategories.ts";
 
 import type { PollResult } from "./feedLog.ts";
@@ -31,6 +31,8 @@ const MAX_POST_ID = 2_147_483_647;
 // approving a post updates it, but nothing changes when it stops being hidden for its age
 const REVEAL_MS = 60_000;
 const REVEAL_POSTS = 100;
+const ESTIMATE_MS = 10 * 60_000;
+const ESTIMATE_POSTS = 20;
 
 // a/b id paging doesn't work with order: tags, so these are numbered pages.
 // status:any is needed, deleted posts are invisible to every search otherwise
@@ -79,9 +81,22 @@ export interface PostsCheckpoint {
 /** Follows posts by updated_at, which also changes for votes, favorites and comments */
 export class PostsFeed {
     private cursor: number | null = null;
+    private estimatedAt = 0;
     private maxID = 0;
     private revealedAt = 0;
     readonly source = POSTS_SOURCE;
+
+    private async estimateHiding(): Promise<void> {
+        if (!await getHidingPosts()) {
+            this.estimatedAt = 0;
+            return;
+        }
+        if (Date.now() - this.estimatedAt < ESTIMATE_MS) return;
+        this.estimatedAt = Date.now();
+        const hours = estimateHours(await searchPosts("pending posts", { tags: "status:pending order:id_desc", limit: ESTIMATE_POSTS, page: 1 }));
+        // under an hour is them not being hidden anymore, which the poll handles
+        if (hours) await setHidingHours(hours);
+    }
 
     private async init(): Promise<number> {
         const [updated, maxID] = await Redis.hmget(cursorKey, [UPDATED_FIELD, MAX_ID_FIELD]);
@@ -221,7 +236,9 @@ export class PostsFeed {
     async poll(): Promise<PollResult> {
         return withPriority(async () => {
             const result = await this.pollUpdates();
-            return { ...result, published: result.published + await this.reveal() };
+            const revealed = await this.reveal();
+            await this.estimateHiding();
+            return { ...result, published: result.published + revealed };
         });
     }
 
