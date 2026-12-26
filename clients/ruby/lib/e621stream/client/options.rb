@@ -12,6 +12,7 @@ module E621Stream
       const(:client, T.nilable(String), default: nil)
       const(:cursor, T.nilable(T.any(String, Integer)), default: nil)
       const(:reconnect, T::Boolean, default: true)
+      const(:hidden_posts, T::Boolean, default: false)
     end
   end
 end

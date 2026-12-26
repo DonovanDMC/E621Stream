@@ -8,6 +8,7 @@ import { saveSnapshot, type SnapshotResourceType } from "../gateway/snapshots.ts
 import { e621, request } from "../util/e621.ts";
 
 import { artistURLContext, artistVersionExtra, refreshArtistURLs, avoidPostingVersionContext, avoidPostingVersionExtra, modActionExtra, noteVersionExtra, poolVersionExtra, tagTypeVersionExtra, wikiPageVersionExtra, type Extra } from "./extra.ts";
+import { isHiddenPost, postOf } from "./hiddenPosts.ts";
 import { postEventExtra } from "./postEvents.ts";
 
 import type { PollResult } from "./feedLog.ts";
@@ -136,11 +137,18 @@ export class Feed {
         if (this.source.private?.(data)) return 0;
         const time = timeOf(item);
         // fetched first, so a failed lookup retries the item instead of sending it twice
-        const extras = await this.source.extra?.(data) ?? [];
-        await publish(this.source.event, time, data, await this.source.context?.(data));
+        const post = postOf(this.source.event, item);
+        // an approved post can be hidden again when that's undone
+        const hidden = post !== null && await isHiddenPost(post, "action" in item && item.action === "unapproved");
+        const extras: Array<Extra & { hidden: boolean }> = [];
+        for (const extra of await this.source.extra?.(data) ?? []) {
+            const about = postOf(extra.type, extra.data, extra.context);
+            extras.push({ ...extra, hidden: about === post ? hidden : about !== null && await isHiddenPost(about) });
+        }
+        await publish(this.source.event, time, data, await this.source.context?.(data), hidden);
         if (this.source.snapshot) await saveSnapshot(this.source.snapshot, data);
         await this.source.store?.(data);
-        for (const extra of extras) await publish(extra.type, time, extra.data, extra.context);
+        for (const extra of extras) await publish(extra.type, time, extra.data, extra.context, extra.hidden);
         return 1 + extras.length;
     }
 

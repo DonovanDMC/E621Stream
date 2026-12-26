@@ -230,6 +230,20 @@ class ClientTest < Minitest::Test
     assert_equal("2-0", stream.cursor)
   end
 
+  def test_hidden_posts
+    script = [HELLO, { op: "ready", d: {} }, notice("hidden_posts", "1-0", { enabled: true, since: "2026-12-25T00:00:00Z" }),
+              dispatch("2-0", "post_version.create", { hidden: true }), dispatch("3-0", "post.create"), *fatal,]
+    connector = FakeConnector.new(script)
+    stream = client(connector, hidden_posts: true)
+    enabled = []
+    hidden = []
+    stream.on(:hidden_posts) { |change| enabled << change["enabled"] }.on(:dispatch) { |event| hidden << event.hidden? }
+    stream.run
+    assert_equal(true, connector.connections[0].sent[0]["d"]["hidden_posts"])
+    assert_equal([true], enabled)
+    assert_equal([true, false], hidden)
+  end
+
   def test_snapshots_get_their_reply
     first = { op: "snapshot", d: { resource: "post", nonce: "1", snapshots: { "1" => { "id" => 1, "rating" => "s" } }, done: false } }
     rest = { op: "snapshot", d: { resource: "post", nonce: "1", snapshots: { "2" => nil }, done: true } }

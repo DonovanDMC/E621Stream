@@ -5,6 +5,7 @@ import { Tuple } from "../util/util.ts";
 
 import { isRecovering, type RecoveryNotice } from "./recovery.ts";
 
+import type { HiddenPostsNotice } from "./hiddenPosts.ts";
 import type { SlowModeNotice } from "./slowMode.ts";
 import type * as E621 from "e621-openapi/types";
 
@@ -298,6 +299,8 @@ export interface EventContext {
 export interface StreamEvent<T extends EventType = EventType> {
     context?: EventContext;
     data: EventTypeDataMap[T];
+    /** It's about a post e621 won't let us see */
+    hidden?: boolean;
     id: string;
     recovered: boolean;
     time: string; // ISO timestamp
@@ -311,10 +314,10 @@ export interface Notice<T extends NoticeType> {
     type: T;
 }
 
-export const NOTICE_TYPES = ["recovery", "slow_mode"] as const;
+export const NOTICE_TYPES = ["hidden_posts", "recovery", "slow_mode"] as const;
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
-export type StreamNotice = RecoveryNotice | SlowModeNotice;
+export type StreamNotice = HiddenPostsNotice | RecoveryNotice | SlowModeNotice;
 export type StreamItem = StreamEvent | StreamNotice;
 
 // what's left of a notice once the stream fills in the rest
@@ -324,13 +327,13 @@ export async function publishNotice<T extends NoticeType>(type: T, data: NoticeD
     return await Redis.send("XADD", [streamKey, "MAXLEN", "~", String(Config.streamMaxLength), "*", ...fields]) as string;
 }
 
-export async function publish<T extends EventType>(type: T, time: string, data: EventTypeDataMap[T], context?: EventContext): Promise<string> {
+export async function publish<T extends EventType>(type: T, time: string, data: EventTypeDataMap[T], context?: EventContext, hidden = false): Promise<string> {
     const recovered = isRecovering();
     count("events");
     count(`events.${type}`);
     if (recovered) count("events.recovered");
-    // only stored when there's something in it
-    const fields = objectToFields({ type, time, recovered, data, ...context && Object.keys(context).length !== 0 ? { context } : {} });
+    // these are only stored when there's something in them
+    const fields = objectToFields({ type, time, recovered, data, ...context && Object.keys(context).length !== 0 ? { context } : {}, ...hidden ? { hidden } : {} });
     return await Redis.send("XADD", [streamKey, "MAXLEN", "~", String(Config.streamMaxLength), "*", ...fields]) as string;
 }
 

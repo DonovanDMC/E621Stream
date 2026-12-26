@@ -16,6 +16,7 @@ import { verify, type Credentials, type E621User, type VerifyResult } from "./au
 import { StreamCompressor, type CompressionType } from "./compression.ts";
 import { EVENT_TYPES, PRIVATE_EVENT_TYPES, type StreamEvent, type StreamItem, type StreamNotice } from "./events.ts";
 import { compileSubscription, FilterError, filterMatches, type CompiledSubscription } from "./filter.ts";
+import { getHidingPosts } from "./hiddenPosts.ts";
 import { itemsAfter, oldestID } from "./history.ts";
 import { isBanned } from "./management.ts";
 import { removePrivate, updatePrivate, type PrivateEvent, type PrivateMember } from "./private.ts";
@@ -72,6 +73,7 @@ export default class Session {
     private canPrivate = false;
     private compressor: StreamCompressor | null;
     private credentials: Credentials | null = null;
+    private hiddenPosts = false;
     private identifying = false;
     private identifyTimer: Timer;
     private lastSeen: string | null = null;
@@ -139,8 +141,9 @@ export default class Session {
     }
 
     private async deliver(event: StreamEvent): Promise<boolean> {
+        const hidden = event.hidden ?? false;
         let matches = false;
-        for (const sub of this.subscriptions) {
+        for (const sub of hidden && !this.hiddenPosts ? [] : this.subscriptions) {
             if (!sub.types.includes(event.type)) continue;
             if (filterMatches(event.type, event.data, sub.filter, event.context)) {
                 matches = true;
@@ -159,6 +162,7 @@ export default class Session {
                 type: event.type,
                 recovered: event.recovered,
                 private: false,
+                hidden,
                 data: event.data,
                 ...event.context ? { context: event.context } : {},
             },
@@ -170,6 +174,7 @@ export default class Session {
 
     private async deliverNotice(event: StreamNotice): Promise<boolean> {
         const op = {
+            hidden_posts: OPCodes.HiddenPosts,
             recovery: OPCodes.Recovery,
             slow_mode: OPCodes.SlowMode,
         }[event.type];
@@ -209,6 +214,7 @@ export default class Session {
                 type: event.type,
                 recovered: event.recovered,
                 private: true,
+                hidden: false,
                 data: event.data,
             },
         });
@@ -316,11 +322,21 @@ export default class Session {
             this.library = { name, version };
         }
 
+        if (d.hidden_posts !== undefined) {
+            if (typeof d.hidden_posts !== "boolean") {
+                await this.close(CloseCodes.DecodeError, I18n.t("gateway.hiddenPosts"));
+                return false;
+            }
+
+            this.hiddenPosts = d.hidden_posts;
+        }
+
         this.debug(`identified (subscriptions: ${subs.length}${cursor ? `, replaying from ${cursor}` : ""})`);
         const stored = await getRecovery().catch(() => null);
         // only one that's running, a replay gets a finished one's notices from the stream anyway
         const recovery = isActive(stored) ? recoveryData(stored) : null;
         const slowMode = await getSlowMode().catch(() => null);
+        const hiding = await getHidingPosts().catch(() => null);
         if (this.is("closed")) return false;
 
         if (!cursor) {
@@ -334,6 +350,7 @@ export default class Session {
                     replaying: false,
                     recovery,
                     slow_mode: slowMode,
+                    hidden_posts: hiding,
                 },
             });
             await this.advise();
@@ -353,6 +370,7 @@ export default class Session {
                 cursor_expired: expired,
                 recovery,
                 slow_mode: slowMode,
+                hidden_posts: hiding,
             },
         });
         if (this.is("closed")) return false;

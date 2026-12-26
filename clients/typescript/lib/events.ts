@@ -135,6 +135,8 @@ export type StreamEvent<T extends EventType | PrivateEventType = EventType | Pri
     /** What the record doesn't say itself, like who made the change */
     context?: EventContext;
     data: EventData<T>;
+    /** It's about a post e621 is hiding, only sent with the `hiddenPosts` option */
+    hidden?: true;
     /** The event's id, a cursor for replaying. Private events have one too, but it isn't a cursor */
     id: string;
     private?: true;

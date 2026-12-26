@@ -4,10 +4,12 @@ import Config from "../config/Config.ts";
 import PostVersionIndex from "../db/models/PostVersionIndex.ts";
 import Redis from "../db/Redis.ts";
 import { publish } from "../gateway/events.ts";
+import { clearHidingPosts, getHidingPosts } from "../gateway/hiddenPosts.ts";
 import { getRecovery, isActive } from "../gateway/recovery.ts";
 import { getSnapshots, saveSnapshots } from "../gateway/snapshots.ts";
 import { e621, request, withPriority } from "../util/e621.ts";
 
+import { forgetHidden, hiddenAmong, oldestHidden, provesVisible } from "./hiddenPosts.ts";
 import { searchPosts } from "./tagCategories.ts";
 
 import type { PollResult } from "./feedLog.ts";
@@ -26,6 +28,9 @@ const OVERLAP_MS = 30_000;
 const MAX_PAGE = 750;
 const PROBE_PAGE = 600;
 const MAX_POST_ID = 2_147_483_647;
+// approving a post updates it, but nothing changes when it stops being hidden for its age
+const REVEAL_MS = 60_000;
+const REVEAL_POSTS = 100;
 
 // a/b id paging doesn't work with order: tags, so these are numbered pages.
 // status:any is needed, deleted posts are invisible to every search otherwise
@@ -75,6 +80,7 @@ export interface PostsCheckpoint {
 export class PostsFeed {
     private cursor: number | null = null;
     private maxID = 0;
+    private revealedAt = 0;
     readonly source = POSTS_SOURCE;
 
     private async init(): Promise<number> {
@@ -146,11 +152,14 @@ export class PostsFeed {
         }));
         // after rememberVersions, so the ones it just fetched are found
         const versions = await PostVersionIndex.madeAtEach(posts.filter(post => stored.get(post.id)?.version !== post.change_seq), VERSION_SLACK_MS);
+        // they weren't sent when they were made
+        const hidden = await hiddenAmong(posts.filter(post => !stored.has(post.id)).map(post => post.id));
+        if (posts.some(provesVisible)) await clearHidingPosts();
         const writes: Array<E621.ExtendedPost> = [];
         let published = 0;
         for (const post of posts) {
             const before = stored.get(post.id);
-            const isNew = isNewPost(post, before !== undefined);
+            const isNew = isNewPost(post, before !== undefined) || hidden.has(post.id);
             const changed = before?.version !== post.change_seq;
             const stats = before !== undefined && !isNew && statsChanged(before.data, post);
             if (isNew) {
@@ -168,6 +177,7 @@ export class PostsFeed {
             if (!before || changed || stats) writes.push(post);
         }
         await saveSnapshots("post", writes);
+        await forgetHidden(posts.map(post => post.id));
         return published;
     }
 
@@ -191,8 +201,28 @@ export class PostsFeed {
         return uploads.length;
     }
 
+    // the oldest go first, and searches leave out the ones that are still hidden
+    private async reveal(): Promise<number> {
+        if (Date.now() - this.revealedAt < REVEAL_MS) return 0;
+        this.revealedAt = Date.now();
+        let published = 0;
+        for (;;) {
+            const ids = await oldestHidden(REVEAL_POSTS);
+            if (ids.length === 0) return published;
+            const posts = await search(`id:${ids.join(",")}`, LIMIT, 1);
+            published += await this.process(posts, (_post, stored) => !stored);
+            if (posts.length === ids.length) continue;
+            if (await getHidingPosts()) return published;
+            // nothing's hidden anymore, so the rest are gone
+            await forgetHidden(ids);
+        }
+    }
+
     async poll(): Promise<PollResult> {
-        return withPriority(async () => this.pollUpdates());
+        return withPriority(async () => {
+            const result = await this.pollUpdates();
+            return { ...result, published: result.published + await this.reveal() };
+        });
     }
 
     async recover(from: number, to: number, created: ReadonlySet<number>, stop: () => Promise<void>, checkpoint: Checkpoint<PostsCheckpoint>): Promise<number> {

@@ -2,6 +2,7 @@ import { destroySnapshot, getReplacementSnapshots, saveSnapshot } from "../gatew
 import { e621, request } from "../util/e621.ts";
 
 import { previous, type Extra } from "./extra.ts";
+import { forgetHidden } from "./hiddenPosts.ts";
 
 import type * as E621 from "e621-openapi/types";
 
@@ -12,6 +13,7 @@ const CREATION_SLACK_MS = 2000;
 async function expunged(event: E621.PostEvent): Promise<Array<Extra>> {
     const at = new Date(event.created_at);
     const gone = await destroySnapshot("post", event.post_id, at);
+    await forgetHidden([event.post_id]);
     for (const replacement of await getReplacementSnapshots(event.post_id)) await destroySnapshot("post_replacement", replacement.id, at);
     const context = { ...event.creator_id === null ? {} : { updater_id: event.creator_id }, ...previous(gone?.data) };
     return [{ type: "post.destroy", data: { id: event.post_id }, context }];

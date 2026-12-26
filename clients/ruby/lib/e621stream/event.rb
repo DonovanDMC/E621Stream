@@ -13,6 +13,8 @@ module E621Stream
     const(:context, T.nilable(T::Hash[String, T.untyped]), default: nil)
     const(:private, T::Boolean, default: false)
     const(:recovered, T::Boolean, default: false)
+    # It's about a post e621 is hiding, only sent with the hidden_posts option.
+    const(:hidden, T::Boolean, default: false)
 
     sig { returns(T::Boolean) }
     def private?
@@ -22,6 +24,11 @@ module E621Stream
     sig { returns(T::Boolean) }
     def recovered?
       recovered
+    end
+
+    sig { returns(T::Boolean) }
+    def hidden?
+      hidden
     end
   end
 end

@@ -9,6 +9,8 @@ export interface Options {
     client?: string;
     cursor?: number | string;
     fetch?: typeof fetch;
+    /** Get events about posts e621 is hiding too */
+    hiddenPosts?: boolean;
     reconnect?: boolean;
     subscriptions: Array<Subscription>;
     url?: string;
@@ -44,9 +46,17 @@ export interface SlowMode {
     since: string;
 }
 
+/** When e621 starts or stops hiding pending posts */
+export interface HiddenPosts {
+    enabled: boolean;
+    since: string;
+}
+
 export interface Ready {
     /** When replaying from a cursor older than what's kept */
     cursor_expired?: boolean;
+    /** Null when e621 isn't hiding any */
+    hidden_posts: { since: string } | null;
     recovery: Recovery | null;
     replaying: boolean;
     session_id: string;
@@ -77,6 +87,7 @@ export interface ClientEvents {
     close: [{ code: number; reason: string; reconnecting: boolean }];
     dispatch: [StreamEvent];
     error: [Error];
+    hiddenPosts: [HiddenPosts];
     ready: [Ready];
     reconnecting: [{ attempt: number; delayMS: number }];
     recovery: [Recovery];
@@ -149,13 +160,14 @@ export class E621Stream extends Emitter<Listeners> {
                     this.socket?.close(CloseCodes.UNSUPPORTED_VERSION, "unsupported protocol version");
                     break;
                 }
-                const { auth, client, subscriptions } = this.options;
+                const { auth, client, hiddenPosts, subscriptions } = this.options;
                 this.send({
                     op: "identify",
                     d: {
                         ...(auth ? { auth: "token" in auth ? { token: auth.token } : { username: auth.username, api_key: auth.apiKey } } : {}),
                         ...(client ? { client } : {}),
                         ...(this.cursor === null ? {} : { cursor: this.cursor }),
+                        ...(hiddenPosts ? { hidden_posts: true } : {}),
                         library: { name: LIBRARY, version: VERSION },
                         subscriptions,
                     },
@@ -169,13 +181,14 @@ export class E621Stream extends Emitter<Listeners> {
                 break;
             }
             case "dispatch": {
-                const d = message.d as { context?: unknown; data: unknown; private: boolean; recovered: boolean; type: string };
+                const d = message.d as { context?: unknown; data: unknown; hidden?: boolean; private: boolean; recovered: boolean; type: string };
                 const event = {
                     id: message.s,
                     type: d.type,
                     time: message.t,
                     data: d.data,
                     ...(d.context ? { context: d.context } : {}),
+                    ...(d.hidden ? { hidden: true } : {}),
                     ...(d.private ? { private: true } : {}),
                     ...(d.recovered ? { recovered: true } : {}),
                 } as StreamEvent;
@@ -194,6 +207,11 @@ export class E621Stream extends Emitter<Listeners> {
             case "slow_mode": {
                 if (message.s) this.cursor = message.s;
                 this.emit("slowMode", (message.d as { data: SlowMode }).data);
+                break;
+            }
+            case "hidden_posts": {
+                if (message.s) this.cursor = message.s;
+                this.emit("hiddenPosts", (message.d as { data: HiddenPosts }).data);
                 break;
             }
             case "replay_complete": {

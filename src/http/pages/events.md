@@ -7,6 +7,7 @@
 - [Replacements](#replacements)
 - [Mod Action Events](#mod-action-events)
 - [Context](#context)
+- [Hidden Posts](#hidden-posts)
 - [Private Events](#private-events)
 
 ## Event Types
@@ -142,6 +143,22 @@ Some events have a `context` next to `data`, for what the record doesn't say its
 | `artist_id` | `avoid_posting_version.create` | our copy of the entry |
 
 Fields that aren't known are left out, and `context` is left out when nothing is. `updater_ids` and `artist_ids` filters match against it on every event that has it, an event without it doesn't match them. For records that have their own `updater_id`, the context's is used when there is one, since it's who made this change.
+
+## Hidden Posts
+
+e621 can hide pending posts from everyone but staff and the uploader for some hours after they're uploaded. `/posts/:id` is a 403 and they aren't in searches, but their versions, notes, comments, etc still show up. We aren't told when it's on or for how long, so when an event is about a post we haven't seen, we ask for the post, and if that's denied it's hidden.
+
+Events about a hidden post aren't sent unless you identify with `hidden_posts: true`. If you do, they have `hidden: true` next to `data`. We can't see the post either, so there's no `post.create` yet, usually just its `post_version.create`.
+
+`post.create` is sent once the post can be seen, when it's approved or has been hidden long enough. `t` is still when it was uploaded, so it can be days old. The events that were left out before that aren't sent again.
+
+Everyone gets a `hidden_posts` op when we're first denied one, and when new pending posts can be seen again:
+
+```json
+{"op":"hidden_posts","s":"1794179689776-0","t":"2026-12-25T00:00:00.000Z","d":{"notice":true,"type":"hidden_posts","data":{"enabled":true,"since":"2026-12-25T00:00:00.000Z"}}}
+```
+
+If you connect while it's on, `ready.d.hidden_posts` is `{ since }`, otherwise it's `null`. It's on the stream like [slow mode](/#slow-mode), so its `s` works as a cursor.
 
 ## Private Events
 

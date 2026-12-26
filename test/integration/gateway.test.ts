@@ -4,6 +4,7 @@ import Config from "../../src/config/Config.ts";
 import DB from "../../src/db/DB.ts";
 import Redis from "../../src/db/Redis.ts";
 import { publish, streamKey } from "../../src/gateway/events.ts";
+import { getHidingPosts, setHidingPosts } from "../../src/gateway/hiddenPosts.ts";
 import { CloseCodes } from "../../src/gateway/protocol.ts";
 import { saveRecovery, type Recovery } from "../../src/gateway/recovery.ts";
 import { saveSnapshots } from "../../src/gateway/snapshots.ts";
@@ -81,7 +82,7 @@ describe("connecting", () => {
     test("a token gets ready", async () => {
         const socket = new TestSocket(URL);
         const ready = await socket.identify({ auth: { token }, subscriptions: ["post.*", "tag.update"] });
-        expect(ready.d).toMatchObject({ user: { id: 1, name: "user_1" }, subscriptions: 2, replaying: false, recovery: null, slow_mode: null });
+        expect(ready.d).toMatchObject({ user: { id: 1, name: "user_1" }, subscriptions: 2, replaying: false, recovery: null, slow_mode: null, hidden_posts: null });
     });
 
     test("ready only has a recovery while it's running, as clients are sent it", async () => {
@@ -141,6 +142,31 @@ describe("events", () => {
         await publish("post.update", "2026-11-01T00:00:00Z", post(2), { updater_id: 5 });
         expect(await socket.next("dispatch")).toMatchObject({ d: { data: { id: 2 } } });
         expect(await socket.nothing("dispatch")).toBe(true);
+    });
+
+    test("about hidden posts are only sent to who asked for them", async () => {
+        const plain = new TestSocket(URL), optedIn = new TestSocket(URL);
+        await plain.identify({ auth: { token }, subscriptions: ["post_version.create"] });
+        await optedIn.identify({ auth: { token }, subscriptions: ["post_version.create"], hidden_posts: true });
+        await setHidingPosts();
+        await setHidingPosts();
+        await publish("post_version.create", "2026-11-01T00:00:00Z", { id: 1, post_id: 1 } as never, undefined, true);
+        await publish("post_version.create", "2026-11-01T00:00:00Z", { id: 2, post_id: 2 } as never);
+        for (const socket of [plain, optedIn]) expect(await socket.next("hidden_posts")).toMatchObject({ d: { notice: true, type: "hidden_posts", data: { enabled: true } } });
+        expect(await optedIn.next("dispatch")).toMatchObject({ d: { hidden: true, data: { id: 1 } } });
+        for (const socket of [plain, optedIn]) {
+            expect(await socket.next("dispatch")).toMatchObject({ d: { hidden: false, data: { id: 2 } } });
+            expect(await socket.nothing("hidden_posts")).toBe(true);
+        }
+        const late = await new TestSocket(URL).identify({ auth: { token }, subscriptions: [] });
+        expect((late.d as { hidden_posts: unknown }).hidden_posts).toEqual(await getHidingPosts());
+    });
+
+    test("hidden_posts has to be a boolean", async () => {
+        const socket = new TestSocket(URL);
+        await socket.next("hello");
+        socket.send("identify", { auth: { token }, subscriptions: [], hidden_posts: "yes" });
+        expect((await socket.closedWith()).code).toBe(CloseCodes.DecodeError);
     });
 
     test("subscriptions can be changed", async () => {

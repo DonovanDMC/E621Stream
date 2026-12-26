@@ -36,6 +36,7 @@ export enum OPCodes {
     Error = "error",
     Recovery = "recovery",
     SlowMode = "slow_mode",
+    HiddenPosts = "hidden_posts",
     ReplayComplete = "replay_complete",
     Subscribed = "subscribed",
     HeartbeatAck = "heartbeat_ack",
@@ -57,6 +58,8 @@ export interface Identify {
     auth?: { api_key: string; username: string } | { token: string };
     client?: string;
     cursor?: string | number;
+    /** Opts in to events about posts e621 is hiding */
+    hidden_posts?: boolean;
     library?: { name: string; version: string };
     subscriptions?: Array<unknown>;
 }

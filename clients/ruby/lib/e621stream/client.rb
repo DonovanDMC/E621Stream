@@ -63,11 +63,12 @@ module E621Stream
         client:        T.nilable(String),
         cursor:        T.nilable(T.any(String, Integer)),
         reconnect:     T::Boolean,
+        hidden_posts:  T::Boolean,
         connector:     Connector,
       ).void
     end
-    def initialize(subscriptions:, username: nil, api_key: nil, token: nil, url: "https://e621.stream", client: nil, cursor: nil, reconnect: true, connector: Connector.new)
-      @options = T.let(Options.new(subscriptions: subscriptions, username: username, api_key: api_key, token: token, url: url, client: client, cursor: cursor, reconnect: reconnect), Options)
+    def initialize(subscriptions:, username: nil, api_key: nil, token: nil, url: "https://e621.stream", client: nil, cursor: nil, reconnect: true, hidden_posts: false, connector: Connector.new)
+      @options = T.let(Options.new(subscriptions: subscriptions, username: username, api_key: api_key, token: token, url: url, client: client, cursor: cursor, reconnect: reconnect, hidden_posts: hidden_posts), Options)
       @connector = connector
       @cursor = T.let(cursor&.to_s, T.nilable(String))
       @listeners = T.let(Hash.new { |hash, key| hash[key] = [] }, T::Hash[String, T::Array[Listener]])
@@ -194,6 +195,7 @@ module E621Stream
         end
         identify[:client] = options.client if options.client
         identify[:cursor] = @cursor if @cursor
+        identify[:hidden_posts] = true if options.hidden_posts
         identify[:library] = { name: LIBRARY, version: VERSION }
         send_message({ op: "identify", d: identify })
       when "ready"
@@ -203,7 +205,7 @@ module E621Stream
       when "dispatch"
         # s is the event's id, t when it happened
         event = Event.new(id: message["s"], type: data["type"], time: message["t"], data: data["data"], context: data["context"],
-                          private: data["private"] == true, recovered: data["recovered"] == true)
+                          private: data["private"] == true, recovered: data["recovered"] == true, hidden: data["hidden"] == true)
         @cursor = event.id unless event.private?
         emit("dispatch", event)
         emit(event.type, event)
@@ -214,6 +216,9 @@ module E621Stream
       when "slow_mode"
         @cursor = message["s"] if message["s"]
         emit("slow_mode", data["data"])
+      when "hidden_posts"
+        @cursor = message["s"] if message["s"]
+        emit("hidden_posts", data["data"])
       when "replay_complete"
         emit("replay_complete", data)
       when "subscribed"

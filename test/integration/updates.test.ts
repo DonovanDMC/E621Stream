@@ -7,6 +7,8 @@ import { UpdateFeed, UPDATES, type UpdateSource } from "../../src/ingester/updat
 import { reset } from "../helpers.ts";
 
 beforeEach(reset);
+// ones that aren't stored are looked up, in case they're hidden
+const storePost = async (id: number): Promise<void> => saveSnapshots("post", [{ id, change_seq: id, flags: { pending: false } } as never]);
 
 interface Sent { context?: Record<string, unknown>; data: Record<string, unknown>; type: string }
 const events = async (): Promise<Array<Sent>> => (await Redis.send("XRANGE", [streamKey, "-", "+"]) as Array<StreamEntry>).map(parseEntry) as never;
@@ -83,6 +85,7 @@ describe("post deletion updates", () => {
     const deletion = (id: number, undeleted: string | null): object => ({ id, post_id: 5, deleter_id: 2, undeleter_id: undeleted === null ? null : 3, reason: "x", is_undeleted: undeleted !== null, source_post_flag_id: null, created_at: at(60), undeleted_at: undeleted });
 
     test("an undelete is sent once, with who undeleted it", async () => {
+        await storePost(5);
         await saveSnapshots("post_deletion", [deletion(1, null) as never]);
         const deletions = feed("post_deletion_updates", () => [deletion(1, at(1))]);
         expect((await deletions.poll()).published).toBe(1);
@@ -96,6 +99,7 @@ describe("post flag updates", () => {
     const flag = (id: number, resolved: boolean, updated: string, created = updated): object => ({ id, post_id: 1, reason: "x", creator_id: 2, is_resolved: resolved, is_deletion: false, created_at: created, updated_at: updated });
 
     test("a change without a new updated_at is sent once", async () => {
+        await storePost(1);
         let list = [flag(1, false, at(5))];
         const flags = feed("post_flag_updates", () => list);
         await flags.poll();

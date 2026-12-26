@@ -6,6 +6,7 @@ const en = {
         decodeFailed: "failed to decode packet",
         disconnected: "disconnected by an admin",
         expectedUpgrade: "expected a websocket upgrade",
+        hiddenPosts: "hidden_posts must be a boolean",
         identifyTimedOut: "identify timed out",
         internalError: "internal error",
         invalidCompression: "compress must be one of: {types}",

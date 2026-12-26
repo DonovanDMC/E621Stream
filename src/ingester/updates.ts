@@ -6,6 +6,8 @@ import { publish, type EventContext, type EventType, type EventTypeDataMap } fro
 import { destroySnapshots, getSnapshotIDs, getSnapshots, modActionUpdater, removeSnapshots, saveSnapshots, versionOf, type SnapshotResourceType } from "../gateway/snapshots.ts";
 import { e621, request } from "../util/e621.ts";
 
+import { isHiddenPost, postOf } from "./hiddenPosts.ts";
+
 import type { PollResult } from "./feedLog.ts";
 import type { Item } from "./feeds.ts";
 
@@ -262,6 +264,12 @@ export class UpdateFeed {
         return gone.length;
     }
 
+    private async publishUpdate(item: UpdateRecord, before?: UpdateRecord): Promise<void> {
+        const { event } = this.source;
+        const post = postOf(event, item);
+        await publish(event, timeOf(item), item, await this.source.context?.(before, item), post !== null && await isHiddenPost(post));
+    }
+
     async handle(all: Array<UpdateRecord>, emitUnknown: boolean): Promise<number> {
         const { fields, members, resource } = this.source;
         // a set made private is dropped, so it's like it was never public
@@ -287,7 +295,7 @@ export class UpdateFeed {
                     published += Number(moved.added.length !== 0) + Number(moved.removed.length !== 0);
                 }
                 if (isChanged) {
-                    await publish(this.source.event, time, item, await this.source.context?.(before.data as UpdateRecord, item));
+                    await this.publishUpdate(item, before.data as UpdateRecord);
                     published++;
                 }
                 continue;
@@ -296,7 +304,7 @@ export class UpdateFeed {
             if (!emitUnknown) continue;
             const created = Date.parse(item.created_at ?? ""), updated = Date.parse(time);
             if (Number.isNaN(created) || updated - created <= CREATION_SLACK_MS) continue;
-            await publish(this.source.event, time, item, await this.source.context?.(undefined, item));
+            await this.publishUpdate(item);
             published++;
         }
         await saveSnapshots(resource, writes as never);

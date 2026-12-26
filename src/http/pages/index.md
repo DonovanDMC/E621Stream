@@ -55,7 +55,7 @@ Banned accounts can't connect. Credentials are checked again every minute, and y
 
 | op | `d` | notes |
 |---|---|---|
-| `identify` | `{ auth?, subscriptions?, cursor?, client?, library? }` | has to be first. `client` is a name for your client, it's only used in logs. `library` is `{ name, version }` of what it's built on, see [Advisories](#advisories). `name` is `<registry>:<package>`, like `npm:e621stream` or `rubygems:e621stream` |
+| `identify` | `{ auth?, subscriptions?, cursor?, client?, library?, hidden_posts? }` | has to be first. `client` is a name for your client, it's only used in logs. `library` is `{ name, version }` of what it's built on, see [Advisories](#advisories). `name` is `<registry>:<package>`, like `npm:e621stream` or `rubygems:e621stream`. `hidden_posts: true` gets you events about posts e621 is hiding, see [Hidden Posts](/events#hidden-posts) |
 | `subscribe` | `{ subscriptions }` | replaces your subscriptions, `[]` for none, answered with `subscribed` |
 | `snapshot` | `{ resource, ids, nonce? }` | answered with `snapshot`, see [Snapshots](/snapshots) |
 | `heartbeat` | none | optional, answered with `heartbeat_ack` |
@@ -73,19 +73,20 @@ New ops, fields, event types and close codes can be added without a version bump
 | op | `d` |
 |---|---|
 | `hello` | `{ version, session_id, identify_timeout_ms, auth_required, compression, events, private_events }` |
-| `ready` | `{ session_id, user, subscriptions, replaying, cursor_expired?, recovery, slow_mode }` |
-| `dispatch` | `{ type, recovered, private, data, context? }`, with the event's id as `s` and when it happened on e621 as `t`. See [Context](/events#context) |
+| `ready` | `{ session_id, user, subscriptions, replaying, cursor_expired?, recovery, slow_mode, hidden_posts }` |
+| `dispatch` | `{ type, recovered, private, hidden, data, context? }`, with the event's id as `s` and when it happened on e621 as `t`. See [Context](/events#context) |
 | `replay_complete` | `{ events, cursor }` |
 | `subscribed` | `{ subscriptions }` |
 | `snapshot` | `{ resource, nonce, snapshots, done }` |
 | `recovery` | see [Recoveries](/replaying#recoveries) |
 | `slow_mode` | see [Slow Mode](#slow-mode) |
+| `hidden_posts` | see [Hidden Posts](/events#hidden-posts) |
 | `heartbeat_ack` | `{ cursor }`, the last event you were sent |
 | `advisory` | `{ id, level, audience, message, url, sunset }`, see [Advisories](#advisories) |
 | `error` | `{ code, message }`, right before you're disconnected with that code |
 
 ```json
-{"op":"dispatch","s":"1794179689776-0","t":"2026-11-08T17:14:26.834-06:00","d":{"type":"post.create","recovered":false,"private":false,"data":{"id":6843484,"...":"..."}}}
+{"op":"dispatch","s":"1794179689776-0","t":"2026-11-08T17:14:26.834-06:00","d":{"type":"post.create","recovered":false,"private":false,"hidden":false,"data":{"id":6843484,"...":"..."}}}
 ```
 
 ### Advisories

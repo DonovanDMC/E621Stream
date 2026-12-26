@@ -204,6 +204,23 @@ describe("E621Stream", () => {
         client.close();
     });
 
+    test("hidden posts are opted into, marked, and their notice is passed on", async () => {
+        const client = stream({ hiddenPosts: true }).connect();
+        const changes: Array<boolean> = [], hidden: Array<boolean> = [];
+        client.on("hiddenPosts", change => changes.push(change.enabled));
+        client.on("dispatch", event => hidden.push(event.hidden === true));
+        await tick();
+        expect(FakeSocket.sockets[0]!.sent[0]).toMatchObject({ op: "identify", d: { hidden_posts: true } });
+        FakeSocket.sockets[0]!.receive(notice("hidden_posts", "1-0", { enabled: true, since: "2026-12-25T00:00:00Z" }));
+        FakeSocket.sockets[0]!.receive(dispatch("2-0", "post_version.create", { hidden: true }));
+        FakeSocket.sockets[0]!.receive(dispatch("3-0"));
+        FakeSocket.sockets[0]!.receive(notice("hidden_posts", "4-0", { enabled: false, since: "2026-12-26T00:00:00Z" }));
+        expect(changes).toEqual([true, false]);
+        expect(hidden).toEqual([true, false]);
+        expect(client.cursor).toBe("4-0");
+        client.close();
+    });
+
     test("reconnects and resumes from the last event", async () => {
         const client = stream().connect();
         const reconnecting: Array<number> = [];
