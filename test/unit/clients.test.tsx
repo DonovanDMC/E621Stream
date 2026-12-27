@@ -7,7 +7,7 @@ import UserHome from "../../src/http/views/UserHome.tsx";
 import type { ListedClient } from "../../src/gateway/presence.ts";
 
 const client = (fields: Partial<ListedClient>): ListedClient => ({
-    advisories: [], auth: null, client: null, connected_at: "2026-11-01T00:00:00.000Z", ip: "127.0.0.1", library: null, session_id: "a",
+    advisories: [], auth: null, client: null, connected_at: "2026-11-01T00:00:00.000Z", ip: "203.0.113.7", library: null, session_id: "a",
     state: "live", subscriptions: [], user: null, user_id: null, ...fields,
 });
 
@@ -45,7 +45,7 @@ test("the user page shows which token each connection uses", async () => {
     expect(html).toContain(">api key<");
     expect(html).toContain("&lt;b&gt;bot&lt;/b&gt;");
     expect(html).toContain("deleted token");
-    expect(html).not.toContain("127.0.0.1");
+    expect(html).not.toContain("203.0.113.7");
 });
 
 test("advisories show on the user page and the clients page", async () => {
