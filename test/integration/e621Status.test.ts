@@ -40,6 +40,7 @@ test("requests are logged as they're made, and still give back their response", 
         expect(await res.json()).toEqual({ code: "maintenance" });
         expect(await fetch(`${Config.e621BaseURL}/comments.json`).then(async r => r.json())).toEqual([]);
         expect(await fetch(`${Config.e621BaseURL}/tags.json`).catch((err: unknown) => (err as Error).name)).toBe("TimeoutError");
+        await fetch(`${Config.e621BaseURL}/oauth/token`, { method: "POST" });
         await fetch("https://example.com/comments.json");
         await Bun.sleep(10);
         await flushRequests();
@@ -50,6 +51,7 @@ test("requests are logged as they're made, and still give back their response", 
     const base = { service: "tests", method: "GET", counted: true, maintenance: false };
     expect([...rows]).toEqual([
         { ...base, endpoint: "/comments", status: 200 },
+        { ...base, endpoint: "/oauth/token", method: "POST", status: 200, counted: false },
         { ...base, endpoint: "/posts/:id", status: 503, maintenance: true },
         { ...base, endpoint: "/tags", status: 408 },
     ]);

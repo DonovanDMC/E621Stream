@@ -23,6 +23,8 @@ export interface LoggedRequest extends RequestResult {
 
 // anything else after the first part of a path could be an id or a name
 const KEPT = new Set(["list", "me", "token"]);
+// still works while the rest of e621 is down for maintenance
+export const NOT_COUNTED = new Set(["/oauth/token"]);
 
 /** /posts/123.json?x=y -> /posts/:id */
 export function endpointOf(url: string): string {

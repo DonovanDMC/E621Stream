@@ -8,7 +8,7 @@ import Config from "../config/Config.ts";
 
 import { recordRequest } from "./latency.ts";
 import { count } from "./metrics.ts";
-import { endpointOf, failureOf, logRequest, resultOf, type RequestResult } from "./requestLog.ts";
+import { endpointOf, failureOf, logRequest, NOT_COUNTED, resultOf, type RequestResult } from "./requestLog.ts";
 import { pickRoute, reportRoute, ROUTE_DOWN_MS, ROUTES } from "./Route.ts";
 
 export default class FileLog {
@@ -91,8 +91,8 @@ export function watchRequests(name: string, log: FileLog | null): void {
         route.inFlight++;
         const start = performance.now();
         const line = (result: string, failed: boolean, outcome: Promise<RequestResult> | RequestResult): void => {
-            const ms = Math.round(performance.now() - start), at = new Date();
-            void Promise.resolve(outcome).then((parsed) => { logRequest({ at, service: name, route: route.name, method, endpoint: endpointOf(url), ms, ...parsed }); });
+            const ms = Math.round(performance.now() - start), at = new Date(), endpoint = endpointOf(url);
+            void Promise.resolve(outcome).then((parsed) => { logRequest({ at, service: name, route: route.name, method, endpoint, ms, ...parsed, counted: parsed.counted && !NOT_COUNTED.has(endpoint) }); });
             count(`request_ms.${name}`, ms);
             count(`requestroute_ms.${route.name}`, ms);
             recordRequest(ms, failed);
