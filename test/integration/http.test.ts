@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 
+import DB from "../../src/db/DB.ts";
 import { EVENT_TYPES } from "../../src/gateway/events.ts";
 import { setHidingHours, setHidingPosts } from "../../src/gateway/hiddenPosts.ts";
 import { STORED_RESOURCES } from "../../src/ingester/sources.ts";
@@ -41,6 +42,20 @@ describe("json", () => {
             expect(res.headers.get("content-type")).toContain("application/json");
         });
     }
+});
+
+test("e621's status is public", async () => {
+    const run = (status: number, at: string): object => ({ status, maintenance: false, endpoint: "/posts", checks: 3, started_at: at, last_seen_at: at, last_request_id: "9" });
+    for (const row of [run(200, "2026-12-01T00:00:00.000Z"), run(522, "2026-12-01T00:01:00.000Z")]) await DB`INSERT INTO e621_status_runs ${DB(row)}`;
+    const all = await (await get("/status/e621.json")).json() as { runs: Array<object> };
+    expect(all).toMatchObject({ last_checked_at: "2026-12-01T00:01:00.000Z", runs: [{ id: 1, status: 200 }, { id: 2, status: 522, checks: 3 }] });
+    expect(all.runs[0]).not.toHaveProperty("last_request_id");
+    expect(await (await get("/status/e621.json?from=2")).json()).toMatchObject({ runs: [{ id: 2 }] });
+
+    const hour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000 - 3_600_000);
+    for (const endpoint of [null, "/posts"]) await DB`INSERT INTO e621_request_hours ${DB({ hour, endpoint, requests: endpoint ? 5 : 10, failed: 0, p50: 1, p90: 2, p99: 3, max: 4 })}`;
+    expect(await (await get("/status/e621/times.json")).json()).toEqual({ endpoint: null, hours: [{ hour: hour.toISOString(), requests: 10, failed: 0, p50: 1, p90: 2, p99: 3, max: 4 }] });
+    expect(await (await get("/status/e621/times.json?endpoint=/posts")).json()).toMatchObject({ hours: [{ requests: 5 }] });
 });
 
 test("the status log is paged", async () => {

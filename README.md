@@ -89,6 +89,12 @@ e621's limit is 2 requests a second. Requests start `E621_REQUEST_INTERVAL` (550
 
 While nobody's connected and there's still backfill left, feeds are polled `INGESTER_IDLE_POLL_SCALE` (10) times slower so the backfill can have the requests. With people connected it still gets every `INGESTER_BACKFILL_SHARE`th (4th) request while it has something to do, so feeds are about a quarter slower until it's done. When e621 is responding slowly, slow mode on the admin page polls every feed slower without a redeploy. If `DISCORD_NOTIFICATION_WEBHOOK_URL` is set, it's posted to when the median request time over 5 minutes reaches `INGESTER_LATENCY_ALERT_MS` (2000ms), and again once it's recovered.
 
+### e621's Status
+Every request any service makes to e621 is logged to postgres with how long it took, and kept for 30 days. Ids, searches and usernames aren't. The ingester sums them up by the hour, and works out from them when e621 went down and came back, both kept forever. 4xx errors other than Cloudflare's 403s aren't counted, they're about the request or our account.
+
+- `/status/e621.json` has the last 100 runs of requests with the same status, oldest first, with the last still going. `?from=<id>` starts at a run instead. `0` is not being able to connect, and `408` is taking too long. More than 2 minutes between one ending and the next starting means nothing was asked in between
+- `/status/e621/times.json` has request times by the hour, for the last week or `?hours=` (up to 90 days), and one endpoint with `?endpoint=/posts`
+
 ### Egress
 e621 seems to handle requests from each ip one at a time, so a slow request holds up the next one. If the server has spare addresses, the egress service is a proxy that can only connect to e621 (over `EGRESS_FAMILY`), and `E621_EGRESS_PROXIES` lists them. Requests go through whichever route has the least going on, a proxy that fails to connect is skipped for 30 seconds. This doesn't change the rate, just how long requests spend waiting.
 

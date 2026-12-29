@@ -16,6 +16,7 @@ import { startBackfill } from "./backfill.ts";
 import { feedScale, isPaused, startControlWatch } from "./control.ts";
 import { startDataCounts } from "./data.ts";
 import { startDestroyedBackfill } from "./destroyedBackfill.ts";
+import { startE621Status } from "./e621Status.ts";
 import { feedFailed, feedSucceeded, importFeedLog, type PollResult } from "./feedLog.ts";
 import { Feed, FEEDS } from "./feeds.ts";
 import { loadFeedHealth, saveFeedHealth, type FeedHealth } from "./health.ts";
@@ -117,4 +118,5 @@ if (!IngesterConfig.disabledSources.includes("post_set_updates")) startSetDestro
 await startLatencyWatch();
 if (IngesterConfig.backfillEnabled) startBackfill();
 startDataCounts();
+startE621Status();
 Debug("ingester", `polling ${running.length} feed(s)`);

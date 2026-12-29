@@ -112,6 +112,94 @@ CREATE TABLE public.backfill (
 
 
 --
+-- Name: e621_request_hours; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.e621_request_hours (
+    hour timestamp with time zone NOT NULL,
+    endpoint text,
+    requests integer NOT NULL,
+    failed integer NOT NULL,
+    p50 integer NOT NULL,
+    p90 integer NOT NULL,
+    p99 integer NOT NULL,
+    max integer NOT NULL
+);
+
+
+--
+-- Name: e621_requests; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.e621_requests (
+    id bigint NOT NULL,
+    at timestamp with time zone NOT NULL,
+    service text NOT NULL,
+    route text NOT NULL,
+    method text NOT NULL,
+    endpoint text NOT NULL,
+    status smallint NOT NULL,
+    maintenance boolean DEFAULT false NOT NULL,
+    counted boolean NOT NULL,
+    ms integer NOT NULL
+);
+
+
+--
+-- Name: e621_requests_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.e621_requests_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: e621_requests_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.e621_requests_id_seq OWNED BY public.e621_requests.id;
+
+
+--
+-- Name: e621_status_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.e621_status_runs (
+    id bigint NOT NULL,
+    status smallint NOT NULL,
+    maintenance boolean NOT NULL,
+    endpoint text NOT NULL,
+    checks integer NOT NULL,
+    started_at timestamp with time zone NOT NULL,
+    last_seen_at timestamp with time zone NOT NULL,
+    last_request_id bigint NOT NULL
+);
+
+
+--
+-- Name: e621_status_runs_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.e621_status_runs_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: e621_status_runs_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.e621_status_runs_id_seq OWNED BY public.e621_status_runs.id;
+
+
+--
 -- Name: events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -327,6 +415,20 @@ CREATE TABLE public.users (
 
 
 --
+-- Name: e621_requests id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.e621_requests ALTER COLUMN id SET DEFAULT nextval('public.e621_requests_id_seq'::regclass);
+
+
+--
+-- Name: e621_status_runs id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.e621_status_runs ALTER COLUMN id SET DEFAULT nextval('public.e621_status_runs_id_seq'::regclass);
+
+
+--
 -- Name: status_entries id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -347,6 +449,30 @@ ALTER TABLE ONLY public.api_key_logins
 
 ALTER TABLE ONLY public.backfill
     ADD CONSTRAINT backfill_pkey PRIMARY KEY (source);
+
+
+--
+-- Name: e621_request_hours e621_request_hours_hour_endpoint_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.e621_request_hours
+    ADD CONSTRAINT e621_request_hours_hour_endpoint_key UNIQUE NULLS NOT DISTINCT (hour, endpoint);
+
+
+--
+-- Name: e621_requests e621_requests_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.e621_requests
+    ADD CONSTRAINT e621_requests_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: e621_status_runs e621_status_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.e621_status_runs
+    ADD CONSTRAINT e621_status_runs_pkey PRIMARY KEY (id);
 
 
 --
@@ -434,6 +560,13 @@ ALTER TABLE ONLY public.users
 --
 
 CREATE INDEX api_key_logins_user_id ON public.api_key_logins USING btree (user_id);
+
+
+--
+-- Name: e621_requests_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX e621_requests_at ON public.e621_requests USING btree (at);
 
 
 --
@@ -615,4 +748,5 @@ INSERT INTO public.schema_migrations (version) VALUES
     ('20261128224532'),
     ('20261130034145'),
     ('20261201140000'),
-    ('20261206215044');
+    ('20261206215044'),
+    ('20261229020239');

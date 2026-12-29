@@ -8,6 +8,7 @@ import Config from "../config/Config.ts";
 
 import { recordRequest } from "./latency.ts";
 import { count } from "./metrics.ts";
+import { endpointOf, failureOf, logRequest, resultOf, type RequestResult } from "./requestLog.ts";
 import { pickRoute, reportRoute, ROUTE_DOWN_MS, ROUTES } from "./Route.ts";
 
 export default class FileLog {
@@ -73,7 +74,8 @@ export function logEvent(frame: () => string, sent: number): void {
     events?.write(`[${new Date().toISOString()}] ${sent} ${frame()}\n`);
 }
 
-function watchRequests(name: string, log: FileLog | null): void {
+/** Every request to e621 goes through this, whatever made it */
+export function watchRequests(name: string, log: FileLog | null): void {
     const host = new URL(Config.e621BaseURL).host;
     const original = globalThis.fetch;
     let turn = 0;
@@ -88,8 +90,9 @@ function watchRequests(name: string, log: FileLog | null): void {
         if (!route) throw new Error(`Failed to select route for ${method} ${url}`);
         route.inFlight++;
         const start = performance.now();
-        const line = (result: string, failed: boolean): void => {
-            const ms = Math.round(performance.now() - start);
+        const line = (result: string, failed: boolean, outcome: Promise<RequestResult> | RequestResult): void => {
+            const ms = Math.round(performance.now() - start), at = new Date();
+            void Promise.resolve(outcome).then((parsed) => { logRequest({ at, service: name, route: route.name, method, endpoint: endpointOf(url), ms, ...parsed }); });
             count(`request_ms.${name}`, ms);
             count(`requestroute_ms.${route.name}`, ms);
             recordRequest(ms, failed);
@@ -100,7 +103,7 @@ function watchRequests(name: string, log: FileLog | null): void {
         count(`route.${route.name}`);
         try {
             const res = await original(input, route.proxy ? { ...init, proxy: route.proxy } : init);
-            line(String(res.status), res.status >= 500);
+            line(String(res.status), res.status >= 500, resultOf(res));
             if (res.status === 429) count(`ratelimited.${name}`);
             if (res.status >= 400) {
                 count(`failed.${name}`);
@@ -109,7 +112,7 @@ function watchRequests(name: string, log: FileLog | null): void {
             return res;
         } catch (err) {
             if (route.proxy) route.downUntil = Date.now() + ROUTE_DOWN_MS;
-            line(`failed (${String(err)})`, true);
+            line(`failed (${String(err)})`, true, failureOf(err, route.proxy !== null));
             count(`failed.${name}`);
             count(`routefailed.${route.name}`);
             throw err;
